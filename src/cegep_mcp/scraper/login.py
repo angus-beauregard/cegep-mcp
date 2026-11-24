@@ -12,7 +12,7 @@ console = Console()
 
 BASE_URL = "https://johnabbott.omnivox.ca"
 
-# URL fragments that appear only on login / auth pages — while these are present we are NOT logged in
+# URL fragments that indicate we are still on a login/auth page
 LOGIN_URL_FRAGMENTS = [
     "/Login",
     "/login",
@@ -22,19 +22,8 @@ LOGIN_URL_FRAGMENTS = [
     "/Auth",
     "ReturnUrl",
     "returnUrl",
-]
-
-# URL fragments that appear on the authenticated home page
-HOME_URL_FRAGMENTS = [
-    "/intr/",
-    "/Intr/",
-    "/Module/Accueil",
-    "/module/accueil",
-    "/portail",
-    "/Portail",
-    "/home",
-    "/Home",
-    "/omnivox",
+    "/SignIn",
+    "/signin",
 ]
 
 POLL_INTERVAL_S = 2
@@ -44,22 +33,18 @@ TIMEOUT_S = 300     # 5 minutes for the user to complete login
 
 def _looks_like_home(page: Page) -> bool:
     url = page.url
-    # Must be on the right domain
-    if "johnabbott.omnivox.ca" not in url and "omnivox.ca" not in url:
+    # Must be on the omnivox.ca domain (covers subdomains like jac., lea., etc.)
+    if "omnivox.ca" not in url:
         return False
-    # Must not be a login/auth URL
+    # Still on a login/auth page — not done yet
     for frag in LOGIN_URL_FRAGMENTS:
         if frag in url:
             return False
-    # Must have moved past the bare root (the portal home has a path)
+    # Still at the bare entry point
     if url.rstrip("/") == BASE_URL.rstrip("/"):
         return False
-    # Optionally: must contain a known home-page fragment
-    for frag in HOME_URL_FRAGMENTS:
-        if frag in url:
-            return True
-    # Fallback: not on login page and has navigated somewhere
-    return len(url) > len(BASE_URL) + 5
+    # Any omnivox.ca URL that isn't the login page counts as home
+    return True
 
 
 def interactive_login() -> None:
