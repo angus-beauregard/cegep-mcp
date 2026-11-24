@@ -1,29 +1,17 @@
-.PHONY: verify lint typecheck test install
+PYTHON ?= .venv/bin/python
 
-PYTHON := .venv/bin/python
-PIP    := .venv/bin/pip
-
+.PHONY: verify docker-verify install
 install:
 	python3 -m venv .venv
-	$(PIP) install -e ".[dev]"
-	.venv/bin/playwright install chromium
-	.venv/bin/pre-commit install
+	$(PYTHON) -m pip install -e '.[dev]'
+	$(PYTHON) -m playwright install chromium
+verify:
+	$(PYTHON) -m ruff check src tests fake_omnivox scripts
+	$(PYTHON) -m ruff format --check src tests fake_omnivox scripts
+	$(PYTHON) -m mypy src
+	$(PYTHON) -m pytest -q
+	$(PYTHON) scripts/secret_scan.py
 
-lint:
-	.venv/bin/ruff check src tests
-
-typecheck:
-	.venv/bin/mypy src
-
-test:
-	.venv/bin/pytest tests/unit tests/contract -x -q
-
-secret-scan:
-	.venv/bin/detect-secrets scan --baseline .secrets.baseline
-
-verify: lint typecheck test secret-scan
-	@echo "✓ verify passed"
-
-# Gate 0 only — explore live (requires saved session)
-explore:
-	$(PYTHON) -m cegep_mcp.scraper.explore
+docker-verify:
+	docker build --target test -t cegep-mcp-test .
+	docker run --rm cegep-mcp-test

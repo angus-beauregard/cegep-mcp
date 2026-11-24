@@ -1,0 +1,33 @@
+version: 1
+login:
+  username: 'input[placeholder="0000000"]'
+  password: 'input[type="password"]'  # pragma: allowlist secret
+  submit: 'button:has-text("Log In")'
+  totp: 'input[type="text"]'
+  validate: 'button:has-text("Validate")'
+home:
+  lea: 'a[href*="IdService=CVIE"]'
+  mio: 'a[href*="RedirigeMio"]'
+lea:
+  document_titles: 'a.lblTitreDocumentDansListe'
+mio:
+  rows: '#lstMIO tr.norm'
+  subject: '.lsTdTitle'
+  sender: '.name'
+  date: '.date'
+  body: '.cBody'
+  detail_subject: '.cSujet'
+  detail_sender: '.cDe'
+  detail_date: '.cDate'
+  detail_recipient: '.cA'
+  attachments: '.cAttach a'
+courses:
+  cards: '.classes-wrapper .card-panel'
+  title: '.card-panel-title'
+  description: '.card-panel-desc'
+  links: 'a.card-panel-item-wrapper'
+grades:
+  table: 'table.table-notes'
+  category: 'tr.tr-header-cat'
+evaluations:
+  table: '#tabListeTravEtu'

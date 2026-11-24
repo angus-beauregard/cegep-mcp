@@ -1,45 +1,170 @@
-"""CLI entry point: cegep-mcp <command>"""
+"""Local command-line entry points."""
 
-import click
-from rich.console import Console
+import asyncio
+import json
 
-console = Console()
+import typer
+
+from cegep_mcp.config import Config
+from cegep_mcp.scraper.login import authenticate
+
+app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
 
-@click.group()
-def main() -> None:
-    """cegep-mcp — read-only MCP server for CEGEP student portals."""
+@app.command()
+def setup():
+    """Prepare private local storage and connect this server to Claude Desktop."""
+    import json
+    import shutil
+    from pathlib import Path
 
-
-@main.command()
-@click.option("--auto", is_flag=True, help="Use stored credentials (requires setup-credentials first).")
-def login(auto: bool) -> None:
-    """Open a headed browser to log in, or use --auto for unattended login."""
-    if auto:
-        from cegep_mcp.scraper.auto_login import auto_login
-
-        success = auto_login()
-        if not success:
-            raise SystemExit(1)
+    config = Config.load()
+    executable = shutil.which("cegep-mcp")
+    if not executable:
+        raise typer.BadParameter("Install the cegep-mcp command first (see README quick setup).")
+    claude_config = Path.home() / "Library/Application Support/Claude/claude_desktop_config.json"
+    claude_config.parent.mkdir(parents=True, exist_ok=True)
+    if claude_config.exists():
+        try:
+            data = json.loads(claude_config.read_text())
+        except (json.JSONDecodeError, OSError):
+            raise typer.BadParameter(
+                "Claude config is not valid JSON; fix it before setup."
+            ) from None
     else:
-        from cegep_mcp.scraper.login import interactive_login
+        data = {}
+    servers = data.setdefault("mcpServers", {})
+    if not isinstance(servers, dict):
+        raise typer.BadParameter("Claude config mcpServers must be a JSON object.")
+    servers["cegep-mcp"] = {"command": executable, "args": ["serve"]}
+    temporary = claude_config.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(data, indent=2) + "\n")
+    temporary.chmod(0o600)
+    temporary.replace(claude_config)
+    typer.echo("Private data directory prepared: " + str(config.root))
+    typer.echo("Claude Desktop configured. Restart Claude Desktop to load the local MCP server.")
+    typer.echo(
+        "Next: run `cegep-mcp login --interactive` for first login, then `cegep-mcp scrape`."
+    )
 
-        interactive_login()
+
+@app.command()
+def login(interactive: bool = False):
+    config = Config.load()
+    if interactive:
+        from dataclasses import replace
+
+        config = replace(config, login_mode="interactive")
+    typer.echo(json.dumps(asyncio.run(authenticate(config, headless=not interactive))))
 
 
-@main.command("setup-credentials")
-def setup_credentials() -> None:
-    """Store student ID, password and optional TOTP secret in the macOS Keychain."""
-    from cegep_mcp.scraper.credentials import setup_keychain_credentials
+@app.command()
+def scrape(scope: str = "all"):
+    from cegep_mcp.scraper.engine import Scraper
 
-    setup_keychain_credentials()
+    typer.echo(json.dumps(asyncio.run(Scraper(Config.load()).run(scope))))
 
 
-@main.command()
-def doctor() -> None:
-    """Report login state, session age, last scrape, storage used."""
-    from cegep_mcp.scraper.session import session_status
+@app.command()
+def serve(http: bool = False, port: int = 8765):
+    from cegep_mcp.mcp.server import create_server
 
-    info = session_status()
-    for key, value in info.items():
-        console.print(f"[bold]{key}:[/bold] {value}")
+    server = create_server(Config.load())
+    if http:
+        server.run(transport="http", host="127.0.0.1", port=port)
+    else:
+        server.run()
+
+
+@app.command()
+def doctor():
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+
+    config = Config.load()
+    index = SQLiteIndex(config.root / "index.sqlite3")
+    typer.echo(
+        json.dumps(
+            {
+                "status": index.list("status"),
+                "trial": "pending",
+                "session_saved": (config.root / "session/storage_state.json").exists(),
+            }
+        )
+    )
+
+
+@app.command("export-calendar")
+def export_calendar(output: str, feed: str = "academic"):
+    from pathlib import Path
+
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.calendar.feed import FEEDS, build_calendar
+
+    config = Config.load()
+    if feed not in FEEDS:
+        raise typer.BadParameter("Choose academic or campus.", param_hint="--feed")
+    Path(output).write_bytes(
+        build_calendar(SQLiteIndex(config.root / "index.sqlite3"), feed, config.timezone)
+    )
+    Path(output).chmod(0o600)
+    typer.echo("Calendar exported locally.")
+
+
+@app.command()
+def purge():
+    """Delete the application's private data and Keychain entries."""
+    import shutil
+
+    import keyring
+
+    from cegep_mcp.secrets import FIELDS, SERVICE
+
+    config = Config.load()
+    for field in FIELDS:
+        try:
+            keyring.delete_password(SERVICE, field)
+        except keyring.errors.PasswordDeleteError:
+            pass
+    shutil.rmtree(config.root)
+    typer.echo("Local application data and stored credentials removed.")
+
+
+@app.command()
+def schedule():
+    from cegep_mcp.jobs.scheduler import run_scheduler
+
+    asyncio.run(run_scheduler(Config.load()))
+
+
+@app.command("rotate-calendar-token")
+def rotate_calendar_token():
+    import secrets
+
+    config = Config.load()
+    path = config.root / "calendar-token"
+    path.write_text(secrets.token_urlsafe(32))
+    path.chmod(0o600)
+    typer.echo(
+        "Calendar token rotated. The private token file is in the application data directory."
+    )
+
+
+@app.command()
+def record(input_path: str, output_path: str):
+    """Scrub a private captured HTML file into a synthetic structural fixture."""
+    from pathlib import Path
+
+    from cegep_mcp.scraper.record import scrub
+
+    source = Path(input_path).resolve()
+    config = Config.load()
+    if not source.is_relative_to(config.root / "raw"):
+        raise typer.BadParameter("Input must be in the private raw capture directory")
+    Path(output_path).write_text(scrub(source.read_text()))
+    typer.echo(
+        "Synthetic structure exported; all source text and identifying attributes discarded."
+    )
+
+
+if __name__ == "__main__":
+    app()

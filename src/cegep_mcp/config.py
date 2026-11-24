@@ -1,0 +1,31 @@
+"""Private local state and explicit configuration."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+
+@dataclass(frozen=True)
+class Config:
+    root: Path
+    base_url: str = "https://johnabbott.omnivox.ca"
+    login_mode: str = "stored-credentials"
+    mark_as_read: str = "allow"
+    max_requests: int = 300
+    timezone: str = "America/Montreal"
+    semester: str = "current"
+    interval_hours: int = 3
+
+    @classmethod
+    def load(cls) -> "Config":
+        os.umask(0o077)
+        root = Path(os.environ.get("CEGEP_MCP_HOME", "~/.cegep-mcp")).expanduser().resolve()
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        root.chmod(0o700)
+        for name in ("session", "data", "raw", "logs"):
+            (root / name).mkdir(exist_ok=True, mode=0o700)
+        path = root / "config.yaml"
+        data = yaml.safe_load(path.read_text()) if path.exists() else {}
+        return cls(root=root, **(data or {}))

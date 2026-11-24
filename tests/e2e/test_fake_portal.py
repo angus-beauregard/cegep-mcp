@@ -1,0 +1,176 @@
+"""Drive the real browser against synthetic responses, without live network."""
+
+from pathlib import Path
+
+import pytest
+from playwright.async_api import async_playwright
+
+from cegep_mcp.scraper.guard import ReadOnlyGuard
+from cegep_mcp.scraper.login import SELECTORS
+from cegep_mcp.scraper.parsers import LayoutChanged, courses, evaluations, grades
+
+ROOT = Path(__file__).parents[2] / "fixtures"
+
+
+@pytest.mark.asyncio
+async def test_browser_and_layout_mutation():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        context = await browser.new_context(service_workers="block")
+        requested = []
+
+        async def route(route):
+            requested.append(route.request.url)
+            await route.fulfill(
+                status=200, content_type="text/html", body=(ROOT / "courses.html").read_text()
+            )
+
+        await context.route("**/*", route)
+        page = await context.new_page()
+        await page.goto("https://synthetic.omnivox.ca/cvir/doce/Default.aspx")
+        records, targets = courses(await page.content(), SELECTORS["courses"], page.url)
+        assert len(records) == 1
+        assert set(targets[records[0]["id"]]) == {"documents", "grades", "evaluations"}
+        guard = ReadOnlyGuard({"synthetic.omnivox.ca"})
+        for url in targets[records[0]["id"]].values():
+            assert not guard.permits(url, "GET", "document")
+            guard.approve_read(url)
+            assert guard.permits(url, "GET", "document")
+        await page.locator(".card-panel-title").evaluate('(el)=>el.className="changed-title"')
+        with pytest.raises(LayoutChanged, match="title or description"):
+            courses(await page.content(), SELECTORS["courses"], page.url)
+        assert len(requested) == 1
+        await browser.close()
+
+
+def test_changed_grade_and_due_date():
+    original = (ROOT / "grades.html").read_text()
+    assert grades(original, SELECTORS["grades"], "c")[0]["score"] == 18
+    assert grades(original.replace("18/20", "19/20"), SELECTORS["grades"], "c")[0]["score"] == 19
+    rows, targets = evaluations(
+        (ROOT / "evaluations.html").read_text(), SELECTORS["evaluations"], "c"
+    )
+    assert rows[0]["due_date"].startswith("2026-11-30T23:59")
+    assert rows[0]["id"] in targets
+
+
+@pytest.fixture
+def portal():
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+
+    from fake_omnivox.app import app, scenario
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    scenario["name"] = "normal"
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.02)
+    assert server.started
+    yield f"http://127.0.0.1:{port}", scenario
+    server.should_exit = True
+    thread.join(timeout=5)
+    sock.close()
+
+
+@pytest.mark.asyncio
+async def test_real_scraper_login_incremental_and_expiry(portal, tmp_path, monkeypatch):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    assert (await authenticate(config))["login_state"] == "authenticated"
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "ok", result
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    assert len(index.list("documents")) == 1
+    assert index.list("grades")[0]["score"] == 18
+    assert index.list("evaluations")[0]["instructions"].startswith("Synthetic instructions")
+    scenario["name"] = "new_grade"
+    await Scraper(config).run("lea")
+    assert index.list("grades")[0]["score"] == 19
+    scenario["name"] = "new_document"
+    await Scraper(config).run("lea")
+    assert len(index.list("documents")) == 2
+    scenario["name"] = "layout"
+    with pytest.raises(RuntimeError):
+        await Scraper(config).run("lea")
+    assert index.get("status", "scrape")["state"] == "failed"
+    scenario["name"] = "expired"
+    with pytest.raises(RuntimeError):
+        await Scraper(config).run("lea")
+    assert index.get("status", "scrape")["state"] == "needs_login"
+
+
+@pytest.mark.asyncio
+async def test_removed_document_is_tagged_not_deleted(portal, tmp_path, monkeypatch):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    scenario["name"] = "new_document"
+    await Scraper(config).run("lea")
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    assert {d["id"] for d in index.list("documents")} == {"synthetic", "second"}
+
+    scenario["name"] = "remove_document"
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "ok", result
+    assert [d["id"] for d in index.list("documents")] == ["second"]
+    gone = index.get("documents", "synthetic")
+    assert gone["record_state"] == "removed" and gone["blob_path"]
+    assert index.history("documents", "synthetic")[0]["tag"] == "removed"
+    assert any(e["type"] == "removed" for e in index.changes_after(0))
+
+    # An empty listing looks like a broken page: nothing may be tombstoned.
+    scenario["name"] = "empty_documents"
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "partial"
+    assert {"page": "documents", "error": "removal_blocked_incomplete_listing"} in result["errors"]
+    assert [d["id"] for d in index.list("documents")] == ["second"]
+
+    # Back on the portal: the removed document is restored with its history intact.
+    scenario["name"] = "new_document"
+    await Scraper(config).run("lea")
+    assert {d["id"] for d in index.list("documents")} == {"synthetic", "second"}
+    assert [e["type"] for e in index.changes_after(0) if e["entity_id"] == "synthetic"] == [
+        "created",
+        "removed",
+        "restored",
+    ]

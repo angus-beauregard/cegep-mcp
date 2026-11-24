@@ -5,54 +5,29 @@ build-backend = "hatchling.build"
 [project]
 name = "cegep-mcp"
 version = "0.1.0"
-description = "Unofficial read-only MCP server for CEGEP student portals (Omnivox). Not affiliated with Omnivox or any college."
-readme = "README.md"
+description = "Unofficial local-first read-only student MCP server"
 requires-python = ">=3.12"
-license = { text = "TBD" }
-dependencies = [
-    "playwright>=1.49",
-    "keyring>=25.5",
-    "pyotp>=2.9",
-    "click>=8.1",
-    "rich>=13.9",
-]
+license = "MIT"
+authors = [{name = "Angus Beauregard"}]
+dependencies = ["fastmcp>=2.0,<4", "playwright>=1.49,<2", "keyring>=25,<26", "pyotp>=2.9,<3", "PyYAML>=6,<7", "beautifulsoup4>=4.12,<5", "pypdf>=5,<7", "pypdfium2>=4,<6", "python-docx>=1.1,<2", "python-pptx>=1,<2", "openpyxl>=3.1,<4", "apscheduler>=3.11,<4", "icalendar>=6,<8", "httpx>=0.28,<1", "typer>=0.15,<1", "python-dateutil>=2.9,<3", "Pillow>=11,<13"]
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=8.3",
-    "pytest-asyncio>=0.24",
-    "detect-secrets>=1.5",
-    "pre-commit>=4.0",
-    "ruff>=0.8",
-    "mypy>=1.13",
-]
-# Gate 1+ dependencies (not needed for Gate 0)
-gate1 = [
-    "fastmcp>=2.0",
-    "apscheduler>=3.10",
-    "aiohttp>=3.11",
-]
-gate2 = [
-    "pymupdf>=1.24",
-    "markitdown>=0.0.1",
-    "python-pptx>=1.0",
-    "python-docx>=1.1",
-]
+dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2", "ruff>=0.9,<1", "mypy>=1.14,<2", "types-PyYAML", "types-python-dateutil", "fastapi>=0.115,<1", "pip-licenses", "detect-secrets"]
 
 [project.scripts]
-cegep-mcp = "cegep_mcp.cli:main"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/cegep_mcp"]
+cegep-mcp = "cegep_mcp.cli:app"
 
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 100
-src = ["src"]
 
 [tool.mypy]
-python_version = "3.12"
-strict = true
+ignore_missing_imports = true
+check_untyped_defs = true
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

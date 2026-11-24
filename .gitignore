@@ -44,8 +44,7 @@ screenshots/
 
 # Session state
 session/
-*.json
-storage_state.json
+**/storage_state.json
 
 # Credentials and secrets
 credentials.json
@@ -65,3 +64,13 @@ secrets.yaml
 # Makefile generated
 *.log
 verify.log
+
+# Private bootstrap credentials
+/login.md
+/login.*
+.ruff_cache/
+
+*.sqlite3
+*.sqlite3-*
+*.db
+.mypy_cache/
