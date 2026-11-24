@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cegep-mcp dashboard</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --mute:#667085; --line:#e3e6ec; --ok:#157f4b; --warn:#a15c00; --bad:#b42318; --accent:#2f5bd8; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12151c; --card:#1b2029; --ink:#e8ebf2; --mute:#98a2b3; --line:#2c3340; --ok:#4cc38a; --warn:#e0a03a; --bad:#f2706a; --accent:#7a9bff; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,sans-serif; padding:16px; }
+main { max-width:980px; margin:0 auto; display:grid; gap:14px; }
+h1 { font-size:20px; margin:4px 0 0; } h2 { font-size:15px; margin:0 0 8px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+.stat b { display:block; font-size:22px; } .stat span, .mute { color:var(--mute); font-size:13px; }
+.pill { display:inline-block; padding:1px 9px; border-radius:99px; font-size:12px; border:1px solid currentColor; }
+.ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+label { display:grid; gap:2px; margin:10px 0; } input,select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); max-width:240px; }
+button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+button.secondary { background:transparent; color:var(--accent); }
+ul { margin:6px 0; padding-left:18px; } table { border-collapse:collapse; width:100%; } td,th { text-align:left; padding:3px 8px 3px 0; font-size:13px; border-bottom:1px solid var(--line); }
+#msg { min-height:1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>cegep-mcp</h1>
+  <div class="mute">Local only. Read-only in Omnivox. This page never shows credentials, messages or grades.</div>
+  <section class="card" id="health"></section>
+  <section class="card" id="recon"></section>
+  <section class="card"><h2>Data held</h2><div class="grid" id="counts"></div></section>
+  <section class="card"><h2>Settings</h2><form id="settings"></form><div id="msg" class="mute"></div>
+    <button type="submit" form="settings">Save settings</button> <button class="secondary" id="refresh" type="button">Refresh now</button></section>
+  <section class="card" id="setup"></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const text = (s) => String(s ?? "—").replace(/[&<>]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const mb = (n) => (n / 1048576).toFixed(0) + " MB";
+let formBuilt = false;
+async function load() {
+  const r = await fetch("/api/status");
+  if (!r.ok) { document.body.textContent = "Open the link printed by `cegep-mcp dashboard`."; return; }
+  const s = await r.json();
+  const state = s.scrape.state;
+  const cls = state === "ok" ? "ok" : (state === "running" ? "warn" : "bad");
+  $("health").innerHTML = `<h2>Health</h2><span class="pill ${cls}">${text(state || "never run")}</span>
+    <span class="mute"> last refresh ${text(s.scrape.last_scrape || s.scrape.last_attempt)}</span>
+    ${s.scrape.state === "needs_login" ? '<p class="bad">Session expired. Run <code>cegep-mcp login</code>.</p>' : ""}
+    ${s.storage.low_disk ? '<p class="bad">Low disk space: refreshes are paused.</p>' : ""}
+    ${s.storage.warn ? '<p class="warn">Stored data passed 4 GB.</p>' : ""}
+    <p class="mute">Storage ${mb(s.storage.used_bytes)}, free disk ${mb(s.storage.free_bytes)}. Session age ${text(s.checklist.session_age_minutes)} min.</p>
+    ${s.errors.length ? "<ul>" + s.errors.map((e) => `<li>${text(e.page)}: ${text(e.error)}</li>`).join("") + "</ul>" : ""}`;
+  const rc = s.reconciliation;
+  const rcls = rc.verified ? (rc.complete ? "ok" : "warn") : "bad";
+  $("recon").innerHTML = `<h2>Completeness check</h2><span class="pill ${rcls}">${rc.verified == null ? "not run" : rc.complete ? "complete" : rc.verified ? "verified, with gaps" : "mismatch"}</span>
+    <span class="mute"> ${text(rc.checked)} checks, ${text(rc.checked_at)}</span>
+    ${rc.problems.length ? "<h2>Problems</h2><table>" + rc.problems.map((p) => `<tr><td>${text(p.course)}</td><td>${text(p.kind)}</td><td>expected ${text(p.expected)}, listed ${text(p.listed)}, held ${text(p.indexed)}</td><td>${text(p.state)}</td></tr>`).join("") + "</table>" : ""}
+    ${rc.unverifiable.length ? '<p class="mute">Cannot be checked against a portal total: ' + rc.unverifiable.map((u) => text(u.course + " " + u.kind)).join(", ") + "</p>" : ""}`;
+  $("counts").innerHTML = Object.entries(s.counts).filter(([, c]) => c.active || c.removed).map(([k, c]) =>
+    `<div class="stat"><b>${c.active}</b><span>${text(k.replace(/_/g, " "))}${c.removed ? `, ${c.removed} removed` : ""}</span></div>`).join("");
+  if (!formBuilt) {
+    $("settings").innerHTML = s.settings.map((x) => {
+      const input = x.key === "search_depth" ? `<select name="${x.key}">${["fast","balanced","thorough"].map((o) => `<option ${o === x.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
+        : x.key === "mark_as_read" ? `<select name="${x.key}">${["allow","avoid"].map((o) => `<option ${o === x.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
+        : `<input name="${x.key}" inputmode="numeric" value="${x.value ?? ""}">`;
+      return `<label><span>${text(x.key.replace(/_/g, " "))}</span>${input}<span class="mute">${text(x.help)}</span></label>`;
+    }).join("");
+    formBuilt = true;
+  }
+  const c = s.checklist;
+  $("setup").innerHTML = `<h2>Setup checklist</h2><ul>
+    <li class="${c.credentials_in_keychain ? "ok" : "bad"}">Credentials in Keychain ${c.credentials_in_keychain ? "" : "- run <code>cegep-mcp credentials-set</code>"}</li>
+    <li class="${c.session_saved ? "ok" : "bad"}">Signed-in session ${c.session_saved ? "" : "- run <code>cegep-mcp login</code>"}</li>
+    <li class="${c.has_scraped ? "ok" : "warn"}">First refresh ${c.has_scraped ? "done" : "- press Refresh now"}</li></ul>`;
+}
+$("settings").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = {};
+  for (const [k, v] of new FormData(e.target)) body[k] = (v === "" ? null : (/^\d+$/.test(v) ? Number(v) : v));
+  const r = await fetch("/api/settings", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+  $("msg").textContent = r.ok ? "Saved. Applies to the next refresh." : (await r.json()).error;
+});
+$("refresh").addEventListener("click", async () => {
+  const r = await fetch("/api/refresh", { method: "POST" });
+  $("msg").textContent = (await r.json()).state === "started" ? "Refresh started." : "A refresh is already running.";
+  setTimeout(load, 3000);
+});
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>

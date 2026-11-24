@@ -540,7 +540,9 @@ class Scraper:
         if known and known.get("body_state") == "fetched":
             self.index.upsert("messages", row["id"], record)
             return
-        if not self._wants_body(row):
+        if self.config.mark_as_read == "avoid" and row.get("unread"):
+            record["body_state"] = "unread_skipped"  # opening it would mark it read
+        elif not self._wants_body(row):
             record["body_state"] = "outside_window"
         elif budget["details"] <= 0:
             record["body_state"] = "pending"

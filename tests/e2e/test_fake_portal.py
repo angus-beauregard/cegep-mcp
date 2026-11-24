@@ -456,3 +456,31 @@ async def test_full_run_reconciles_unread_mio_with_whats_new(portal, tmp_path, m
     assert result["state"] == "ok", result
     assert result["reconciliation"]["verified"] is True
     assert result["counts"]["messages_inbox"] == 5 and result["counts"]["news_items"] == 1
+
+
+@pytest.mark.asyncio
+async def test_mark_as_read_avoid_never_opens_unread_messages(portal, tmp_path, monkeypatch):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url, mio_body_days=None, mark_as_read="avoid")
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    await Scraper(config).run("mio")
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    inbox = index.list("messages", folder="inbox")
+    unread = [m for m in inbox if m["unread"]]
+    assert unread and all(m["body_state"] == "unread_skipped" and "body" not in m for m in unread)
+    assert all(m["body_state"] == "fetched" for m in inbox if not m["unread"])

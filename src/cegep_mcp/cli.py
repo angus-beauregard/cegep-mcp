@@ -111,6 +111,46 @@ def rebuild_derived():
 
 
 @app.command()
+def dashboard(port: int = 8766, open_browser: bool = True):
+    """Run the local dashboard (localhost only) and print its private link."""
+    import webbrowser
+
+    import uvicorn
+
+    from cegep_mcp.dashboard import create_dashboard, token_for
+
+    config = Config.load()
+    url = f"http://127.0.0.1:{port}/?token={token_for(config.root)}"
+    typer.echo("Dashboard: " + url)
+    if open_browser:
+        webbrowser.open(url)
+    uvicorn.run(create_dashboard(config, port), host="127.0.0.1", port=port, log_level="warning")
+
+
+@app.command("credentials-set")
+def credentials_set():
+    """Store the college login in the macOS Keychain (input is hidden, never printed)."""
+    import getpass
+
+    import keyring
+    import pyotp
+
+    from cegep_mcp.secrets import SERVICE
+
+    username = typer.prompt("Student number")
+    password = getpass.getpass("Password: ")
+    seed = getpass.getpass("Authenticator setup key (the long text, or an otpauth:// link): ")
+    if seed.startswith("otpauth://"):
+        from urllib.parse import parse_qs, urlparse
+
+        seed = parse_qs(urlparse(seed).query).get("secret", [""])[0]
+    pyotp.TOTP(seed).now()  # validates the key without showing a code
+    for name, value in (("username", username), ("password", password), ("totp_secret", seed)):
+        keyring.set_password(SERVICE, name, value)
+    typer.echo("Stored in the Keychain. Run `cegep-mcp login` next.")
+
+
+@app.command()
 def serve(http: bool = False, port: int = 8765):
     from cegep_mcp.mcp.server import create_server
 

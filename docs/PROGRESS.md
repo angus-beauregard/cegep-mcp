@@ -159,3 +159,15 @@ now refuses to run below 1 GiB free.
   items; their description names the source document.
 Known gap: ranking is heuristic; the "study for test" scenario passes in tests, and live
 ranking looks sensible but is not tuned further. Verification: `make verify` green (58 tests).
+
+## M6 — Settings and local dashboard — complete (2026-11-24)
+
+`cegep-mcp dashboard` serves a localhost-only page (token link printed in the terminal, cookie
+afterwards, Host and Origin checks against DNS rebinding and cross-site posts). It shows
+health, the completeness check, data held per stream (with removed counts), a setup
+checklist, and validated settings (search depth, refresh interval, mark-as-read, message-body
+window, calendar months, per-run message cap) saved privately to config.yaml. It never shows
+credentials, message text or grades, and the MCP tools cannot reach it, so an agent cannot
+change its own settings. `mark_as_read: avoid` now really skips unread messages.
+`cegep-mcp credentials-set` stores the login in the Keychain with hidden input.
+Verification: `make verify` green (63 tests); the live page was loaded and inspected.

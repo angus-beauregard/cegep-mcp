@@ -46,7 +46,7 @@ News, What's new (every sub-list), events carousel, academic calendar, class sch
 4. Per-consumer change cursors (`changes_since` resume).
 - Accept: contract tests; a "study for test X" fixture scenario returns outline + practice tests + relevant MIO.
 
-## M6 — Settings and local web dashboard
+## M6 — Settings and local web dashboard — DONE
 Onboarding (login mode, schedule, search depth, mark-as-read), status, reconciliation view, storage guard. Localhost only.
 
 ## M7 — Local drafts and assignment staging
