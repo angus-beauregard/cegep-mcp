@@ -49,7 +49,7 @@ News, What's new (every sub-list), events carousel, academic calendar, class sch
 ## M6 — Settings and local web dashboard — DONE
 Onboarding (login mode, schedule, search depth, mark-as-read), status, reconciliation view, storage guard. Localhost only.
 
-## M7 — Local drafts and assignment staging
+## M7 — Local drafts and assignment staging — DONE
 MIO message drafts saved locally with course/teacher context for the agent. Assignment work files saved in a local staging folder per assignment (never uploaded). No remote write path exists (owner decision 2026-11-24); the read-only guard test stays.
 
 ## M8 — Reliability and release

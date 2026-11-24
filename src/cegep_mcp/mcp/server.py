@@ -10,6 +10,7 @@ from fastmcp.tools.tool import ToolResult
 from fastmcp.utilities.types import Image
 from mcp.types import TextContent
 
+from cegep_mcp import drafts
 from cegep_mcp.adapters.local.storage import KINDS, LocalBlobs, SQLiteIndex
 from cegep_mcp.config import Config
 from cegep_mcp.core.budget import envelope, text_chunks
@@ -356,19 +357,56 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def draft_mio_reply(message_id: str, body: str) -> dict:
-        """Save a LOCAL draft only; nothing is sent to Omnivox."""
-        index.get("messages", message_id)
-        if len(body.encode()) > 100000:
-            raise ValueError("Draft too large")
+        """Save a LOCAL reply draft (recipient and subject filled in). Nothing is sent to
+        Omnivox; the student copies the text out themselves."""
         identity = str(uuid.uuid4())
-        index.upsert("drafts", identity, {"message_id": message_id, "body": body})
-        return envelope([{"id": identity, "saved_locally": True}])
+        drafts.new_draft(index, identity, drafts.reply_fields(index, message_id, body))
+        return envelope([{"id": identity, "saved_locally": True, "sent": False}])
+
+    @mcp.tool()
+    def draft_mio_message(course: str, subject: str, body: str, to: str | None = None) -> dict:
+        """Save a LOCAL draft of a new message to a teacher (resolved from the course card).
+        Nothing is sent to Omnivox."""
+        identity = str(uuid.uuid4())
+        fields = drafts.message_fields(index, course, body, subject, to)
+        drafts.new_draft(index, identity, fields)
+        return envelope(
+            [{"id": identity, "to": fields["to"], "saved_locally": True, "sent": False}]
+        )
+
+    @mcp.tool()
+    def update_draft(id: str, body: str | None = None, subject: str | None = None) -> dict:
+        """Revise a local draft (e.g. after the student asks for changes). Earlier wording stays
+        in the history (get_history kind=drafts)."""
+        draft = index.get("drafts", id)
+        if body is not None and (not body.strip() or len(body.encode()) > drafts.MAX_DRAFT):
+            raise ValueError("Draft body must be 1 to 100000 bytes")
+        changes = {k: v for k, v in (("body", body), ("subject", subject)) if v is not None}
+        index.upsert("drafts", id, draft | changes | {"updated_at": datetime.now(UTC).isoformat()})
+        return envelope([{"id": id, "saved_locally": True, "sent": False}])
+
+    @mcp.tool()
+    def get_draft(id: str, cursor: str | None = None) -> dict:
+        """The full text of one draft, in chunks."""
+        draft = index.get("drafts", id)
+        head = {
+            k: draft.get(k)
+            for k in ("id", "type", "to", "subject", "course", "message_id", "status")
+        }
+        return envelope([head, *text_chunks(draft["body"])], cursor)
 
     @mcp.tool()
     def list_drafts(cursor: str | None = None) -> dict:
         return envelope(
             [
-                {"id": r["id"], "message_id": r["message_id"], "body_preview": r["body"][:200]}
+                {
+                    "id": r["id"],
+                    "type": r.get("type", "reply"),
+                    "to": r.get("to"),
+                    "subject": r.get("subject"),
+                    "message_id": r.get("message_id"),
+                    "body_preview": r["body"][:200],
+                }
                 for r in index.list("drafts")
             ],
             cursor,
@@ -378,6 +416,26 @@ def create_server(config: Config) -> FastMCP:
     def delete_draft(id: str) -> dict:
         index.delete_draft(id)
         return envelope([{"id": id, "deleted_locally": True}])
+
+    @mcp.tool()
+    def stage_assignment_file(
+        evaluation_id: str,
+        filename: str,
+        text: str | None = None,
+        content_base64: str | None = None,
+    ) -> dict:
+        """Save a work file for an assignment in a local folder (new numbered version each time,
+        never overwritten). It is NOT uploaded or submitted anywhere: the student does that."""
+        record = drafts.stage_file(index, blobs, evaluation_id, filename, text, content_base64)
+        return envelope(
+            [{k: record[k] for k in ("filename", "version", "size", "path", "uploaded")}]
+        )
+
+    @mcp.tool()
+    def list_staged_files(evaluation_id: str | None = None, cursor: str | None = None) -> dict:
+        rows = index.list("staged_files", evaluation_id=evaluation_id)
+        keys = ("evaluation_id", "filename", "version", "size", "path", "saved_at", "uploaded")
+        return envelope([{k: r[k] for k in keys} for r in rows], cursor)
 
     @mcp.tool()
     async def refresh_now(scope: str = "all") -> dict:

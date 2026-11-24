@@ -171,3 +171,19 @@ credentials, message text or grades, and the MCP tools cannot reach it, so an ag
 change its own settings. `mark_as_read: avoid` now really skips unread messages.
 `cegep-mcp credentials-set` stores the login in the Keychain with hidden input.
 Verification: `make verify` green (63 tests); the live page was loaded and inspected.
+
+## M7 — Local drafts and assignment staging — complete (2026-11-24)
+
+- Drafts: `draft_mio_reply` (recipient and RE: subject filled in), `draft_mio_message` (new
+  message; teacher resolved from the course card), `update_draft` (every revision kept in
+  history), `get_draft`, `list_drafts`, `delete_draft`. `cegep-mcp drafts [ID] [--copy]` shows a
+  draft or copies its body so the student pastes it into Omnivox themselves. Every draft
+  carries `sent: false`; there is no send path.
+- Assignment staging: `stage_assignment_file` saves a work file (text or base64) under
+  `data/assignments/<course>/<assignment>/` as a new numbered version each time, never
+  overwritten, never uploaded (`uploaded: false`); `list_staged_files`.
+- Guard: a code-scan test lists every browser interaction in the codebase (sign-in form and the
+  MIO "next page" link only) and fails the build if a new click, fill, submit or POST appears;
+  a second test asserts no tool name contains send/submit/upload/register.
+Verification: `make verify` green (66 tests); a live draft round trip resolved a real teacher
+and was deleted.

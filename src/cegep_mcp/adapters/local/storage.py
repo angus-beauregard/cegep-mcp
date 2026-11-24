@@ -24,6 +24,7 @@ KINDS = frozenset(
         "whats_new_items",
         "portal_counts",
         "outline_items",
+        "staged_files",
         "status",
     )
 )
@@ -143,7 +144,7 @@ class SQLiteIndex:
         with self.db:
             self.db.execute("DELETE FROM tags")
             self.db.execute("DELETE FROM entity_fts")
-            for kind in sorted(KINDS - {"status", "drafts", "portal_counts"}):
+            for kind in sorted(KINDS - {"status", "drafts", "portal_counts", "staged_files"}):
                 for record in self.list(kind, include_removed=True):
                     course = courses.get(record.get("course_id") or "", {})
                     if kind == "courses":

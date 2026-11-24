@@ -151,6 +151,25 @@ def credentials_set():
 
 
 @app.command()
+def drafts(draft_id: str | None = None, copy: bool = False):
+    """List local drafts, or show one (add --copy to put its body on the clipboard)."""
+    import subprocess
+
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+
+    index = SQLiteIndex(Config.load().root / "index.sqlite3")
+    if draft_id is None:
+        for row in index.list("drafts"):
+            typer.echo(f"{row['id']}  to={row.get('to')}  {row.get('subject')}")
+        return
+    draft = index.get("drafts", draft_id)
+    typer.echo(f"To: {draft.get('to')}\nSubject: {draft.get('subject')}\n\n{draft['body']}")
+    if copy:
+        subprocess.run(["pbcopy"], input=draft["body"].encode(), check=True)
+        typer.echo("\n(body copied to the clipboard; paste it into Omnivox yourself)")
+
+
+@app.command()
 def serve(http: bool = False, port: int = 8765):
     from cegep_mcp.mcp.server import create_server
 

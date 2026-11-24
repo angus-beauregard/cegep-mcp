@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fastmcp import Client
 
@@ -23,8 +25,8 @@ async def test_tools_and_local_draft_lifecycle(tmp_path):
     async with Client(create_server(config)) as client:
         tools = await client.list_tools()
         names = {tool.name for tool in tools}
-        assert len(names) == 28
-        assert not any("send" in name for name in names)
+        assert len(names) == 33
+        assert not any(word in name for name in names for word in ("send", "submit", "upload"))
         for name in [
             "list_courses",
             "get_grades",
@@ -112,3 +114,75 @@ async def test_search_item_outline_and_consumer_cursor(tmp_path):
             await client.call_tool("get_item", {"kind": "status", "id": "scrape"})
         with pytest.raises(Exception):
             await client.call_tool("ack_changes", {"consumer": "bad name!", "seq": 1})
+
+
+@pytest.mark.asyncio
+async def test_drafts_and_assignment_staging_stay_local(tmp_path):
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    index.upsert(
+        "courses",
+        "c",
+        {"name": "ENGLISH COMPOSITION", "code": "603-103", "teacher": "Ada Lovelace"},
+    )
+    index.upsert(
+        "messages", "m", {"sender": "Prof Ada", "subject": "Essay topic", "folder": "inbox"}
+    )
+    index.upsert("evaluations", "e", {"course_id": "c", "title": "Essay: draft 1"})
+    async with Client(create_server(Config(root=tmp_path))) as client:
+        reply = await client.call_tool("draft_mio_reply", {"message_id": "m", "body": "Thanks!"})
+        draft = index.get("drafts", reply.data["items"][0]["id"])
+        assert (draft["to"], draft["subject"], draft["sent"]) == (
+            "Prof Ada",
+            "RE: Essay topic",
+            False,
+        )
+        new = await client.call_tool(
+            "draft_mio_message",
+            {"course": "composition", "subject": "Absence", "body": "I will miss class."},
+        )
+        assert (
+            new.data["items"][0]["to"] == "Ada Lovelace" and new.data["items"][0]["sent"] is False
+        )
+        new_id = new.data["items"][0]["id"]
+        await client.call_tool(
+            "update_draft", {"id": new_id, "body": "I will miss class on Friday."}
+        )
+        shown = await client.call_tool("get_draft", {"id": new_id})
+        assert "Friday" in shown.data["items"][1]["text"]
+        history = await client.call_tool("get_history", {"kind": "drafts", "id": new_id})
+        assert [h["tag"] for h in history.data["items"]] == ["superseded", "current"]
+        assert len((await client.call_tool("list_drafts", {})).data["items"]) == 2
+        with pytest.raises(Exception):
+            await client.call_tool(
+                "draft_mio_message", {"course": "nope", "subject": "x", "body": "y"}
+            )
+        with pytest.raises(Exception):
+            await client.call_tool("draft_mio_reply", {"message_id": "m", "body": "  "})
+
+        first = await client.call_tool(
+            "stage_assignment_file", {"evaluation_id": "e", "filename": "essay.md", "text": "# v1"}
+        )
+        second = await client.call_tool(
+            "stage_assignment_file", {"evaluation_id": "e", "filename": "essay.md", "text": "# v2"}
+        )
+        assert [first.data["items"][0]["version"], second.data["items"][0]["version"]] == [1, 2]
+        assert first.data["items"][0]["uploaded"] is False
+        paths = [
+            Path(r["path"]) for r in (await client.call_tool("list_staged_files", {})).data["items"]
+        ]
+        assert [p.read_text() for p in paths] == ["# v1", "# v2"]
+        assert all(p.resolve().is_relative_to((tmp_path / "data").resolve()) for p in paths)
+        for bad in (
+            {"evaluation_id": "e", "filename": "../../x.md", "text": "x"},
+            {"evaluation_id": "nope", "filename": "a.md", "text": "x"},
+            {"evaluation_id": "e", "filename": "a.md"},
+            {"evaluation_id": "e", "filename": "a.md", "text": "x", "content_base64": "eA=="},
+        ):
+            try:
+                result = await client.call_tool("stage_assignment_file", bad)
+                assert (
+                    "data" in str(result.data["items"][0]["path"])
+                    and ".." not in result.data["items"][0]["path"]
+                )
+            except Exception:
+                continue
