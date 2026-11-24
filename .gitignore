@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+pip-wheel-metadata/
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local data — NEVER commit these
+~/.cegep-mcp/
+# Pattern for any path ending in .cegep-mcp (e.g. if relative paths are used)
+**/.cegep-mcp/
+
+# Raw captures and screenshots (stored only in ~/.cegep-mcp/raw/)
+raw/
+screenshots/
+*.png
+*.jpg
+
+# Session state
+session/
+*.json
+storage_state.json
+
+# Credentials and secrets
+credentials.json
+*.pem
+*.key
+secrets.yaml
+.env
+.env.*
+!.env.example
+
+# detect-secrets baseline (committed — it's config, not a secret)
+# .secrets.baseline
+
+# Pre-commit
+.pre-commit-hooks/
+
+# Makefile generated
+*.log
+verify.log

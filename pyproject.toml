@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cegep-mcp"
+version = "0.1.0"
+description = "Unofficial read-only MCP server for CEGEP student portals (Omnivox). Not affiliated with Omnivox or any college."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "TBD" }
+dependencies = [
+    "playwright>=1.49",
+    "keyring>=25.5",
+    "pyotp>=2.9",
+    "click>=8.1",
+    "rich>=13.9",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "detect-secrets>=1.5",
+    "pre-commit>=4.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+# Gate 1+ dependencies (not needed for Gate 0)
+gate1 = [
+    "fastmcp>=2.0",
+    "apscheduler>=3.10",
+    "aiohttp>=3.11",
+]
+gate2 = [
+    "pymupdf>=1.24",
+    "markitdown>=0.0.1",
+    "python-pptx>=1.0",
+    "python-docx>=1.1",
+]
+
+[project.scripts]
+cegep-mcp = "cegep_mcp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cegep_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
