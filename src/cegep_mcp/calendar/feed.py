@@ -9,7 +9,7 @@ from icalendar import Calendar, Event
 from cegep_mcp.adapters.local.storage import SQLiteIndex
 
 FEEDS = {"academic": "Classes, tests and assignments", "campus": "Campus, clubs and scholarships"}
-KINDS = ("evaluations", "schedule_items", "calendar_events")
+KINDS = ("evaluations", "schedule_items", "calendar_events", "outline_items")
 
 
 def _parse_date(value: str, zone: ZoneInfo) -> date | datetime:
@@ -27,6 +27,7 @@ def build_calendar(
     calendar.add("version", "2.0")
     calendar.add("x-wr-calname", FEEDS[feed])
     zone = ZoneInfo(timezone_name)
+    courses = {c["id"]: str(c.get("name") or "").title() for c in index.list("courses")}
 
     for kind in KINDS:
         for row in index.list(kind):
@@ -48,11 +49,19 @@ def build_calendar(
             event.add("dtstart", begins)
             if ends is not None and type(ends) is type(begins) and ends > begins:
                 event.add("dtend", ends)
-            event.add("summary", row.get("title", row.get("name", "Class event")))
+            title = str(row.get("title", row.get("name", "Class event")))
+            course_name = courses.get(row.get("course_id") or "")
+            # The title carries the content ("Calculus: Test 2 + Slides 13-14"); the course leads.
+            event.add("summary", f"{course_name}: {title}" if course_name else title)
             event.add("categories", row.get("category") or kind)
             description = (
                 row.get("instructions") if kind == "evaluations" else row.get("description")
             )
+            if kind == "outline_items":
+                description = (
+                    f'From the course document "{row.get("document_title")}" '
+                    f"(heuristic): {row.get('source_line')}"
+                )
             if description:
                 event.add("description", description)
             calendar.add_component(event)

@@ -1,6 +1,7 @@
 """MCP tools read the local index; only refresh schedules network work."""
 
 import asyncio
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -198,10 +199,15 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def changes_since(
-        timestamp: str | None = None, after_seq: int | None = None, cursor: str | None = None
+        timestamp: str | None = None,
+        after_seq: int | None = None,
+        consumer: str | None = None,
+        cursor: str | None = None,
     ) -> dict:
         """New, changed, removed and restored items. Resume with after_seq (the last seq seen)
         or an ISO timestamp. Long field values are clipped; use get_history for full old/new."""
+        if consumer is not None and after_seq is None and timestamp is None:
+            after_seq = index.cursor(consumer)  # resume where this consumer last acknowledged
         if after_seq is not None:
             if after_seq < 0:
                 raise ValueError("Invalid after_seq")
@@ -210,6 +216,75 @@ def create_server(config: Config) -> FastMCP:
             raise ValueError("Provide after_seq or timestamp")
         datetime.fromisoformat(timestamp)
         return envelope(index.changes(timestamp), cursor)
+
+    @mcp.tool()
+    def search(
+        query: str,
+        depth: str | None = None,
+        course: str | None = None,
+        kinds: list[str] | None = None,
+        k: int = 15,
+        cursor: str | None = None,
+    ) -> dict:
+        """Search every stream (documents and their pages, messages, news, evaluations, events,
+        outline dates, grades). Default depth is thorough: tags first, then full text, then
+        document pages, then related items (e.g. other dates for the same test). Results are
+        pointers with provenance; open them with get_item, read_document or read_message.
+        Removed items are included and flagged record_state=removed."""
+        from cegep_mcp.core.search import search as run_search
+
+        return envelope(
+            run_search(index, query, depth or config.search_depth, course, kinds, min(k, 40)),
+            cursor,
+        )
+
+    @mcp.tool()
+    def get_item(kind: str, id: str) -> dict:
+        """One record with provenance, tags, version count and related data points (items about
+        the same thing in other streams, so disagreements are visible)."""
+        from cegep_mcp.core.search import provenance, related
+
+        if kind not in KINDS or kind in ("status", "drafts"):
+            raise ValueError("Unknown kind")
+        record = index.get(kind, id)
+        for key in ("body", "instructions"):
+            if isinstance(record.get(key), str) and len(record[key]) > 600:
+                record = record | {key: record[key][:600] + " … (use the read tool for all of it)"}
+        return envelope(
+            [
+                {
+                    "record": record,
+                    "tags": index.tags_of(kind, id),
+                    "versions": len(index.history(kind, id)),
+                    "related": related(index, kind, id),
+                }
+                | provenance(index, kind, id, record)
+            ]
+        )
+
+    @mcp.tool()
+    def list_outline(course: str | None = None, cursor: str | None = None) -> dict:
+        """Dated evaluations and topics extracted from course plans and schedules (heuristic:
+        each item keeps its source line). Compare with get_evaluations and calendar events."""
+        rows = index.list("outline_items", course_id=course)
+        rows.sort(key=lambda r: (r.get("date") or "9999", r.get("week") or 0))
+        return envelope(
+            [
+                {
+                    k: r.get(k)
+                    for k in ("id", "course_id", "label", "date", "week", "weight", "document_id")
+                }
+                for r in rows
+            ],
+            cursor,
+        )
+
+    @mcp.tool()
+    def ack_changes(consumer: str, seq: int) -> dict:
+        """Record that a consumer has processed changes up to seq. The server stores only this cursor."""
+        if not re.fullmatch(r"[\w.-]{1,64}", consumer):
+            raise ValueError("Invalid consumer name")
+        return envelope([{"consumer": consumer, "cursor": index.ack(consumer, seq)}])
 
     @mcp.tool()
     def get_history(kind: str, id: str, cursor: str | None = None) -> dict:

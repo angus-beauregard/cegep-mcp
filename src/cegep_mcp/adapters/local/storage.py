@@ -23,6 +23,7 @@ KINDS = frozenset(
         "news_items",
         "whats_new_items",
         "portal_counts",
+        "outline_items",
         "status",
     )
 )
@@ -88,6 +89,14 @@ class SQLiteIndex:
           kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL,
           data TEXT NOT NULL, sha256 TEXT NOT NULL, observed_at TEXT NOT NULL,
           superseded_at TEXT, PRIMARY KEY(kind,id,version));
+        CREATE TABLE IF NOT EXISTS tags (
+          kind TEXT NOT NULL, id TEXT NOT NULL, tag TEXT NOT NULL,
+          PRIMARY KEY(kind,id,tag));
+        CREATE INDEX IF NOT EXISTS tags_by_tag ON tags(tag);
+        CREATE TABLE IF NOT EXISTS consumers (
+          name TEXT PRIMARY KEY, last_seq INTEGER NOT NULL, updated_at TEXT NOT NULL);
+        CREATE VIRTUAL TABLE IF NOT EXISTS entity_fts USING fts5(
+          kind UNINDEXED, id UNINDEXED, course UNINDEXED, title, body);
         CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks USING fts5(
           doc_id UNINDEXED, course UNINDEXED, category UNINDEXED,
           page UNINDEXED, heading, text);
@@ -122,6 +131,57 @@ class SQLiteIndex:
                 " WHERE kind!='status' AND NOT EXISTS ("
                 "SELECT 1 FROM entity_versions v WHERE v.kind=e.kind AND v.id=e.id)"
             )
+
+    def rebuild_derived(self) -> dict:
+        """Recompute tags and the cross-stream full-text table from stored records.
+
+        Derived data only: safe to run any time, and removed items stay searchable (tagged)."""
+        from cegep_mcp.core.tags import derive_tags, searchable_text
+
+        courses = {c["id"]: c for c in self.list("courses")}
+        count = 0
+        with self.db:
+            self.db.execute("DELETE FROM tags")
+            self.db.execute("DELETE FROM entity_fts")
+            for kind in sorted(KINDS - {"status", "drafts", "portal_counts"}):
+                for record in self.list(kind, include_removed=True):
+                    course = courses.get(record.get("course_id") or "", {})
+                    if kind == "courses":
+                        course = record
+                    for tag in derive_tags(kind, record, course.get("code")):
+                        self.db.execute(
+                            "INSERT OR IGNORE INTO tags VALUES (?,?,?)", (kind, record["id"], tag)
+                        )
+                    title, body = searchable_text(kind, record)
+                    self.db.execute(
+                        "INSERT INTO entity_fts VALUES (?,?,?,?,?)",
+                        (kind, record["id"], record.get("course_id") or "", title, body),
+                    )
+                    count += 1
+        return {"items": count}
+
+    def tags_of(self, kind: str, identity: str) -> builtins.list[str]:
+        return [
+            r["tag"]
+            for r in self.db.execute(
+                "SELECT tag FROM tags WHERE kind=? AND id=? ORDER BY tag", (kind, identity)
+            )
+        ]
+
+    def cursor(self, consumer: str) -> int:
+        row = self.db.execute("SELECT last_seq FROM consumers WHERE name=?", (consumer,)).fetchone()
+        return row["last_seq"] if row else 0
+
+    def ack(self, consumer: str, seq: int) -> int:
+        """Remember how far a consumer has read; cursors only move forward."""
+        seq = max(seq, self.cursor(consumer))
+        with self.db:
+            self.db.execute(
+                "INSERT INTO consumers VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
+                "last_seq=excluded.last_seq, updated_at=excluded.updated_at",
+                (consumer, seq, now()),
+            )
+        return seq
 
     def _event(self, kind: str, identity: str, type_: str, old, new, fields, ts: str) -> None:
         self.db.execute(

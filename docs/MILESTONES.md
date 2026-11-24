@@ -39,7 +39,7 @@ Each milestone ends with: `make verify` green, acceptance checks below, a commit
 News, What's new (every sub-list), events carousel, academic calendar, class schedule, MIO folders, pagination and attachments, assignment instruction changes.
 - Accept: per-stream reconciliation (M2 style) where the portal shows a count; fixtures and fake-portal scenarios for each.
 
-## M5 — Agent-facing API
+## M5 — Agent-facing API — DONE
 1. Tag-first, multi-stream search (`search_depth`: thorough default, balanced, fast).
 2. Provenance on every item (source stream, observed_at, version) so conflicts are visible.
 3. Course-outline extraction (evaluation dates, topics) as separate data points. Calendar event titles carry the content ("Biology: Test 2 + Slides 13-14"); the description is used only for specific extracted topics.

@@ -38,3 +38,32 @@ def test_calendar_escaping_and_stable_ids(tmp_path):
     assert len(first.walk("VEVENT")) == 1
     assert first.walk("VEVENT")[0]["UID"] == second.walk("VEVENT")[0]["UID"]
     assert str(first.walk("VEVENT")[0]["SUMMARY"]) == "Test, quiz; newline\nnext"
+
+
+def test_calendar_titles_lead_with_course_and_include_outline_items(tmp_path):
+    index = SQLiteIndex(tmp_path / "i.db")
+    index.upsert("courses", "c", {"name": "CELLULAR BIOLOGY"})
+    index.upsert(
+        "calendar_events", "e", {"course_id": "c", "title": "Midterm", "start": "2026-11-20"}
+    )
+    index.upsert(
+        "outline_items",
+        "o",
+        {
+            "course_id": "c",
+            "title": "Nov 25: Test 2 + Slides 13-14",
+            "start": "2026-11-25",
+            "document_title": "Schedule",
+            "source_line": "Nov 25: Test 2 + Slides 13-14",
+        },
+    )
+    events = {
+        str(e["SUMMARY"]): e for e in Calendar.from_ical(build_calendar(index)).walk("VEVENT")
+    }
+    assert set(events) == {
+        "Cellular Biology: Midterm",
+        "Cellular Biology: Nov 25: Test 2 + Slides 13-14",
+    }
+    assert "heuristic" in str(
+        events["Cellular Biology: Nov 25: Test 2 + Slides 13-14"]["DESCRIPTION"]
+    )

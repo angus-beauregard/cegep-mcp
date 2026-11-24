@@ -121,10 +121,12 @@ class Scraper:
                         self.errors.append({"page": "home", "error": type(error).__name__})
                     await self.visit(page, self.config.base_url + "/intr/")
                     if scope == "home":
+                        self.refresh_derived()
                         return self.finish_partial("home")
                 mio = await page.locator(SELECTORS["home"]["mio"]).first.get_attribute("href")
                 if scope == "mio":
                     await self.read_mio(context, page, urljoin(self.config.base_url, mio))
+                    self.refresh_derived()
                     return self.finish_partial("mio")
                 lea = await page.locator(SELECTORS["home"]["lea"]).first.get_attribute("href")
                 await self.visit(page, urljoin(self.config.base_url, lea))
@@ -166,6 +168,7 @@ class Scraper:
                 }
                 if scope != "courses":
                     result["reconciliation"] = self.finish_reconciliation()
+                    self.refresh_derived()
                 self.index.upsert("status", "scrape", result)
                 return result
             except Exception as error:
@@ -197,6 +200,16 @@ class Scraper:
                     f"course {number}", names[kind], expected.get(names[kind]), None, held
                 )
             )
+
+    def refresh_derived(self) -> None:
+        """Outline data points, tags and the cross-stream search table (all derived)."""
+        from cegep_mcp import outline
+
+        try:
+            outline.refresh(self.index, self.docs.blobs)
+            self.index.rebuild_derived()
+        except Exception as error:
+            self.errors.append({"page": "derived", "error": type(error).__name__})
 
     def finish_partial(self, name: str) -> dict:
         result = {

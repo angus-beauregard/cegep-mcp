@@ -98,6 +98,18 @@ def rebuild_library():
     typer.echo(f"Library rebuilt: {count} entries.")
 
 
+@app.command("rebuild-derived")
+def rebuild_derived():
+    """Recompute outline items, tags and the cross-stream search table from stored data."""
+    from cegep_mcp import outline
+    from cegep_mcp.adapters.local.storage import LocalBlobs, SQLiteIndex
+
+    config = Config.load()
+    index = SQLiteIndex(config.root / "index.sqlite3")
+    found = outline.refresh(index, LocalBlobs(config.root / "data"))
+    typer.echo(json.dumps({"outline_items": found} | index.rebuild_derived()))
+
+
 @app.command()
 def serve(http: bool = False, port: int = 8765):
     from cegep_mcp.mcp.server import create_server

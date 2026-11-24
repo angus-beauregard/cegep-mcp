@@ -140,3 +140,22 @@ the 150-day window (`mio_body_days`; older ones keep list metadata only), attach
 converted and indexed. Unread MIO count reconciles against the What's new count.
 Environment note: the disk filled during this milestone (outside this project); the scraper
 now refuses to run below 1 GiB free.
+
+## M5 — Agent-facing API — complete (2026-11-24)
+
+- Tags and one full-text table across every stream (derived data, `cegep-mcp rebuild-derived`;
+  rebuilt automatically after every scrape). Removed items stay searchable, flagged.
+- `search(query, depth)`: `thorough` (default: tags, then full text, then document pages, then
+  related items), `balanced`, `fast`. `search_depth` is a setting. Results are pointers with
+  provenance (stream, version, first/last seen) and why they matched.
+- `get_item(kind, id)`: record, tags, version count and related data points (e.g. a test's
+  evaluation date next to a calendar event or outline date), so disagreements are visible.
+  The server never decides which source is right.
+- `list_outline`: dated evaluations/topics extracted from course plans and schedules
+  (heuristic, source line kept; live: 38 items across 4 courses).
+- Per-consumer change cursors: `changes_since(consumer=...)` + `ack_changes`. The server
+  stores only the cursor, never preferences.
+- Calendar feed titles lead with the course ("Cellular Biology: Midterm") and include outline
+  items; their description names the source document.
+Known gap: ranking is heuristic; the "study for test" scenario passes in tests, and live
+ranking looks sensible but is not tuned further. Verification: `make verify` green (58 tests).
