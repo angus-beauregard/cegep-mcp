@@ -11,6 +11,15 @@ Grades: `id`, `course_id`, `title`, `category`, `score`, `maximum`, `weight`,
 average are expressed relative to their respective maximum; weight is a
 percentage of the final grade. Do not infer missing statistical values.
 
+Grades also carry `category_drops_lowest` (true when the portal drops the lowest results
+of that category, so nominal weights do not sum to the course total).
+
+Documents: `id`, `course_id`, `title`, `category` (as filed; `[PLAN_COURS]` is the course
+outline, also flagged `course_plan`), `kind` (`file`, `link`, `video`, `unknown`),
+`posted_at` (original text), `description`, `unseen`, `listed_file`, `listed_size`; links add
+`external_url`; videos and unknown kinds add `portal_path`. Removed or replaced items carry
+`record_state: removed` and `removed_at`; `get_history` returns every version.
+
 Evaluations: `id`, `course_id`, `title`, `due_date` (ISO 8601 when parsed),
 `due_date_text` (original), `status` (original), `weight`, `instructions`.
 Source times without a zone are college local time (America/Montreal).

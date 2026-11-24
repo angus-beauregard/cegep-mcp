@@ -75,3 +75,33 @@ No live Omnivox contact in this milestone.
 Known limits carried to later milestones: replaced files under an unchanged document id are
 not yet detected (M3); search still returns chunks of removed documents without a tag (M5);
 the live count mismatch (86 vs 160 documents) is unchanged (M2).
+
+## M2 — Completeness reconciliation — complete (2026-11-24)
+
+Cause of the 86-of-160 gap: the document parser read only `tr.itemDataGrid` rows, but the
+portal alternates with `itemDataGridAltern`; it also dropped external links and videos, and
+its category regex discarded every mixed-case category. Fixed: the title anchor is now the
+unit, items have a `kind` (file/link/video/unknown), and categories are kept as filed.
+The Léa entry chain also changed (bootstrap redirects through /cvir/Service.aspx); the guard
+now accepts those hops only as redirect targets, and a stalled parallel-fetch bug was fixed
+(see docs/PORTAL_MAP.md). Assignment pages with none are read as empty, not a layout error.
+
+Reconciliation: each run compares the portal's own landing counts with the listed items and
+with what is indexed, per course and kind (documents, assignments, weighted grade total).
+Result in `status` (first item) and the `reconciliation` status record. `verified` = no
+mismatch or unreadable page; `complete` = also nothing unverifiable. An unread page can
+never count as verified.
+
+Live result (read-only, 62 requests, no errors): documents 163 listed = 163 on the landing
+page = 163 indexed (147 files, 12 links, 4 videos; all 147 files downloaded);
+assignments 20 = 20; grades 101 rows, 77 scored (= mobile count). Weighted grade totals match
+the landing page for 4 of 6 courses; the other 2 drop their lowest results, so their nominal
+weights cannot sum to the portal total and are reported as unverifiable gaps (`complete`
+is therefore false). Web shows 163 documents where the mobile app showed 160.
+
+Verification: `make verify` and `make docker-verify` green (35 tests). Pre-change index
+backed up outside the repo before the live run.
+
+Open for later milestones: events (5 on mobile) and schedule are not ingested yet (M4); two
+files are converted_state=unsupported (M3); links/videos are metadata only until M3 saves
+link files and resolves the final URL; replaced-file detection by listed size (M3).

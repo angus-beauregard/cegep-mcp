@@ -26,6 +26,26 @@ parameters must never enter fixtures, logs, tool results, or documentation.
 - Message: Commun/Message/MioDetail.aspx; .cDe, .cA, .cDate, .cSujet, .cBody.
   Composer, Delete, categorization, flags and settings are prohibited.
 
+Findings 2026-11-24 (live, read-only):
+- Léa entry is a redirect chain: Skytech.aspx -> /cvir/Service.aspx (no Info) ->
+  /cvir/InitialiseLea.ovx -> /cvir/Service.aspx -> /cvir/doce/Default.aspx. The guard
+  accepts those hops only as redirect targets of an approved navigation.
+- Landing cards print the portal's own checksums: "Distributed documents N" and
+  "Assignment instructions N" per course; the grades card prints "Your current grade
+  earned/possible" (weighted points). Selectors file `counts:` holds the patterns.
+- Document listing: rows alternate classes itemDataGrid / itemDataGridAltern; the title
+  anchor a.lblTitreDocumentDansListe is the unit (163 anchors = 163 landing total).
+  Three kinds: file (VisualiseDocument.aspx), external link (javascript with
+  ValiderLienDocExterne(<url-encoded target>)), video (VisualiserVideo, VisualiseVideo.aspx).
+  Group = enclosing tbody id; "[PLAN_COURS]" is the course outline. Each row lists the
+  original filename and size, a "since <date>", a description, and an unseen star.
+- Assignments with none: the page says "No assignment is available for the class selected"
+  instead of a table.
+- Categories can drop lowest results; nominal weights then do not sum to the landing total.
+- The mobile app counted 160 documents; the web landing and listings count 163.
+- Static scripts must not be fetched in parallel through route.fetch (it stalls); the guard
+  caps concurrent fetches at 2.
+
 Still to measure: pagination, attachments, semester selector, grades/evaluations
 field layout, news details, calendar, standalone headless behavior, trusted-session
 lifetime. Viewing may mark content read; owner explicitly accepts this.

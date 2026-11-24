@@ -225,7 +225,20 @@ def create_server(config: Config) -> FastMCP:
             "grade_rows_without_numeric_score": sum(row.get("score") is None for row in grades),
         }
         runs = index.list("status")
-        return envelope([coverage, *runs])
+        reconciliation = next((r for r in runs if r["id"] == "reconciliation"), None)
+        summary = (
+            {
+                "type": "reconciliation",
+                "verified": reconciliation["verified"],
+                "complete": reconciliation["complete"],
+                "problems": len(reconciliation["problems"]),
+                "unverifiable": len(reconciliation["unverifiable"]),
+                "checked_at": reconciliation["checked_at"],
+            }
+            if reconciliation
+            else {"type": "reconciliation", "verified": None}
+        )
+        return envelope([summary, coverage, *runs])
 
     @mcp.tool()
     def doctor() -> dict:

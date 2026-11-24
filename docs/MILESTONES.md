@@ -21,7 +21,7 @@ Each milestone ends with: `make verify` green, acceptance checks below, a commit
 6. Migration of an existing live index without data loss.
 - Accept: unit tests for create/update/remove/restore/history/migration; e2e removed-document scenario on the fake portal.
 
-## M2 — Completeness reconciliation
+## M2 — Completeness reconciliation — DONE
 1. Read per-course counts from the Léa landing page (documents, assignments, grades, events) as the portal's own checksum.
 2. Compare to indexed counts per course and kind; store a `reconciliation` record; surface in `status`/`doctor`.
 3. A scrape is `verified` only when every count matches; otherwise it lists the exact course/kind gap.

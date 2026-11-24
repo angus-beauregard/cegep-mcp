@@ -2,7 +2,8 @@
 
 import hashlib
 import re
-from urllib.parse import parse_qs, urljoin, urlsplit
+from html import unescape as html_unescape
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -53,15 +54,41 @@ def courses(html: str, selectors: dict, base: str) -> tuple[list[dict], dict]:
     return records, targets
 
 
+def _number(text: str) -> int | float:
+    return float(text) if "." in text else int(text)
+
+
+def portal_counts(html: str, selectors: dict, counts: dict) -> dict[str, dict]:
+    """Per-course totals the portal itself prints on the landing cards (the checksum).
+
+    A pattern that does not match yields None: unverifiable, never zero."""
+    soup = BeautifulSoup(html, "html.parser")
+    result: dict[str, dict] = {}
+    for card in soup.select(selectors["cards"]):
+        title = card.select_one(selectors["title"])
+        desc = card.select_one(selectors["description"])
+        if not title or not desc:
+            raise LayoutChanged("courses: title or description missing")
+        text = re.sub(r"\s+", " ", card.get_text(" ", strip=True))
+        found = {}
+        for name, pattern in counts.items():
+            match = re.search(pattern, text)
+            found[name] = _number(match[1]) if match else None
+        result[stable(title.get_text(" ", strip=True), desc.get_text(" ", strip=True))] = found
+    return result
+
+
 def grades(html: str, selectors: dict, course: str) -> list[dict]:
     soup = BeautifulSoup(html, "html.parser")
     table = soup.select_one(selectors["table"])
     if not table:
         raise LayoutChanged("grades: table missing")
-    records, category = [], ""
+    records, category, drops = [], "", False
     for row in table.select("tr"):
         if "tr-header-cat" in str(row.get("class", "")):
-            category = row.get_text(" ", strip=True).split("Weight of this category:")[0].strip()
+            header = row.get_text(" ", strip=True)
+            category = header.split("Weight of this category:")[0].strip()
+            drops = selectors.get("drop_note", "\0") in header
             continue
         cells = row.find_all("td", recursive=False)
         if len(cells) != 6 or not cells[1].get_text(strip=True).rstrip(".").isdigit():
@@ -92,6 +119,7 @@ def grades(html: str, selectors: dict, course: str) -> list[dict]:
                 "standard_deviation": None,
                 "posted_at": None,
                 "running_average": None,
+                "category_drops_lowest": drops,
             }
         )
     return records
@@ -101,6 +129,9 @@ def evaluations(html: str, selectors: dict, course: str) -> tuple[list[dict], di
     soup = BeautifulSoup(html, "html.parser")
     table = soup.select_one(selectors["table"])
     if not table:
+        empty = selectors.get("empty_text")
+        if empty and empty in soup.get_text(" ", strip=True):
+            return [], {}
         raise LayoutChanged("evaluations: table missing")
     records: list[dict] = []
     targets: dict = {}
@@ -136,42 +167,74 @@ def evaluations(html: str, selectors: dict, course: str) -> tuple[list[dict], di
     return records, targets
 
 
+def _js_args(href: str) -> dict[str, list[str]]:
+    """Quoted string arguments of each javascript: call in an anchor href."""
+    calls: dict[str, list[str]] = {}
+    for name, args in re.findall(r"(\w+)\(([^()]*)\)", html_unescape(href)):
+        calls[name] = re.findall(r"'([^']*)'", args)
+    return calls
+
+
 def documents(html: str, selectors: dict, course: str, base: str) -> tuple[list[dict], dict]:
+    """Every listed item: files (downloadable), external links, videos, and unknown kinds.
+
+    Rows alternate between two CSS classes, so the title anchors are the unit of count; the
+    Léa landing page reports the same total, which the scraper reconciles against."""
     soup = BeautifulSoup(html, "html.parser")
     records: list[dict] = []
     targets: dict = {}
-    for row in soup.select("tr.itemDataGrid"):
-        link = row.select_one(selectors["document_titles"])
-        if not link:
-            continue
+    for link in soup.select(selectors["document_titles"]):
         raw = str(link.get("href", ""))
-        candidate = raw
-        if raw.startswith("javascript:"):
-            match = re.search(r"CallPageVisualiseDocument\('([^']+)'", raw)
-            if not match:
-                continue
-            candidate = match[1]
-        if not urlsplit(urljoin(base, candidate)).path.lower().endswith("/visualisedocument.aspx"):
-            continue
+        calls = _js_args(raw) if raw.startswith("javascript:") else {}
+        page_arg = (calls.get("CallPageVisualiseDocument") or calls.get("VisualiserVideo") or [""])[
+            0
+        ]
+        external = (calls.get("ValiderLienDocExterne") or [""])[0]
+        candidate = page_arg if calls else raw
         url = urljoin(base, candidate)
+        path = urlsplit(url).path.lower()
+        if external:
+            kind = "link"
+        elif path.endswith("/visualisedocument.aspx"):
+            kind = "file"
+        elif path.endswith("/visualisevideo.aspx"):
+            kind = "video"
+        else:
+            kind = "unknown"
         query = parse_qs(urlsplit(url).query)
-        identity = query.get(
-            "IDDocCoursDocument", [row.get("id") or stable(course, link.get_text())]
-        )[0]
+        row = link.find_parent("tr")
         title = link.get_text(" ", strip=True)
-        category_tag = row.find_parent("tbody")
-        category = str(category_tag.get("id") or "").strip() if category_tag else ""
-        category = category if re.fullmatch(r"[A-Z_ -]{2,50}", category) else ""
-        date_tag = row.select_one(".date-doc")
-        posted = date_tag.get_text(" ", strip=True) if date_tag else None
-        records.append(
-            {
-                "id": identity,
-                "course_id": course,
-                "title": title,
-                "category": category,
-                "posted_at": posted,
-            }
+        identity = query.get("IDDocCoursDocument", [None])[0] or (
+            str(row.get("id")) if row and row.get("id") else stable(course, title, raw[:80])
         )
-        targets[identity] = url
+        group = link.find_parent("tbody", id=True)
+        category = str(group.get("id")).strip() if group else ""
+        date_tag = row.select_one(".date-doc") if row else None
+        date_span = date_tag.select_one("span") if date_tag else None
+        posted = (date_span or date_tag).get_text(" ", strip=True) if date_tag else None
+        description = row.select_one(".lblTitreDocumentDansListe-Description") if row else None
+        label = row.select_one(".colVoirTelecharger img[title]") if row else None
+        listed = str(label.get("title")) if label else None
+        size = re.search(r"\(([\d.,]+\s*[KMG]?B)\)\s*$", listed or "")
+        record = {
+            "id": identity,
+            "course_id": course,
+            "title": title,
+            "category": category,
+            "posted_at": posted,
+            "kind": kind,
+            "description": description.get_text(" ", strip=True) if description else None,
+            "unseen": bool(row and row.select_one(".classeEtoileNouvDoc")),
+            "listed_file": re.sub(r"\s*\([^()]*\)\s*$", "", listed) if listed else None,
+            "listed_size": size[1] if size else None,
+        }
+        if category == "[PLAN_COURS]":
+            record["course_plan"] = True
+        if external:
+            record["external_url"] = unquote(external)
+        records.append(record)
+        if kind == "file":
+            targets[identity] = url
+        elif kind in ("video", "unknown"):
+            record["portal_path"] = urlsplit(url).path
     return records, targets

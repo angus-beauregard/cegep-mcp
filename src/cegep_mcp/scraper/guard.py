@@ -1,5 +1,6 @@
 """Default-deny network policy; service dispatcher links require exact approval."""
 
+import asyncio
 from html import escape
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -15,6 +16,7 @@ class ReadOnlyGuard:
         self.requests = 0
         self.approved: set[str] = set()
         self.blocked = 0
+        self._fetching = asyncio.Semaphore(2)
 
     def allowed_origin(self, url: str) -> bool:
         u = urlsplit(url)
@@ -41,6 +43,30 @@ class ReadOnlyGuard:
         ):
             raise ValueError("Write target is prohibited")
         self.approved.add(url)
+
+    PROHIBITED = (
+        "composer",
+        "supprim",
+        "delete",
+        "envoyer",
+        "send",
+        "register",
+        "paiement",
+        "logout",
+    )
+
+    def bootstrap_hop(self, url: str) -> bool:
+        """Léa session bootstrap, valid only as a redirect target of an approved navigation.
+
+        /cvir/Service.aspx multiplexes read and write actions through Info, so it is
+        accepted here only without Info; InitialiseLea.ovx only sets up the session."""
+        parsed = urlsplit(url)
+        path = parsed.path.lower()
+        if not self.allowed_origin(url) or any(word in path for word in self.PROHIBITED):
+            return False
+        if path == "/cvir/initialiselea.ovx":
+            return True
+        return path == "/cvir/service.aspx" and "Info" not in parse_qs(parsed.query)
 
     def permits(self, url: str, method: str, resource_type: str) -> bool:
         u = urlsplit(url)
@@ -135,9 +161,12 @@ class ReadOnlyGuard:
         # Playwright only routes the first hop of an HTTP redirect chain.
         # Fetch without redirects, then turn approved document redirects into
         # new navigations so every hop passes this policy before it is sent.
-        response = await route.fetch(max_redirects=0, timeout=30000)
+        async with self._fetching:
+            response = await route.fetch(max_redirects=0, timeout=30000)
         if response.status in (301, 302, 303, 307, 308):
             target = urljoin(request.url, response.headers.get("location", ""))
+            if self.bootstrap_hop(target):
+                self.approved.add(target)
             if not self.permits(target, "GET", request.resource_type):
                 self.blocked += 1
                 if (

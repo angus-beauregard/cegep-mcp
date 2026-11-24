@@ -29,5 +29,12 @@ courses:
 grades:
   table: 'table.table-notes'
   category: 'tr.tr-header-cat'
+  drop_note: 'lowest'
 evaluations:
   table: '#tabListeTravEtu'
+  empty_text: 'No assignment is available'
+counts:
+  documents: 'Distributed documents\s+(\d+)'
+  new_documents: 'New documents\s+(\d+)'
+  assignments: 'Assignment instructions\s+(\d+)'
+  grade_weight_total: 'Your current grade\s+[\d.]+\s*/\s*([\d.]+)'

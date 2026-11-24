@@ -174,3 +174,49 @@ async def test_removed_document_is_tagged_not_deleted(portal, tmp_path, monkeypa
         "removed",
         "restored",
     ]
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_verifies_and_catches_hidden_items(portal, tmp_path, monkeypatch):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+
+    result = await Scraper(config).run("lea")
+    reconciliation = result["reconciliation"]
+    assert reconciliation["verified"] is True and reconciliation["problems"] == []
+    # The fake grades page prints no weighted total, so grades are reported as a gap.
+    assert [row["kind"] for row in reconciliation["unverifiable"]] == ["grades_weight"]
+    assert reconciliation["complete"] is False
+    assert index.list("portal_counts")[0]["documents"] == 1
+
+    scenario["name"] = "new_document"
+    assert (await Scraper(config).run("lea"))["reconciliation"]["verified"] is True
+
+    scenario["name"] = "hidden_document"
+    result = await Scraper(config).run("lea")
+    problem = result["reconciliation"]["problems"][0]
+    assert result["reconciliation"]["verified"] is False
+    assert (problem["kind"], problem["expected"], problem["listed"], problem["state"]) == (
+        "documents",
+        2,
+        1,
+        "listing_mismatch",
+    )
+    assert index.get("status", "reconciliation")["verified"] is False

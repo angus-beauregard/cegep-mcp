@@ -22,6 +22,7 @@ KINDS = frozenset(
         "drafts",
         "news_items",
         "whats_new_items",
+        "portal_counts",
         "status",
     )
 )

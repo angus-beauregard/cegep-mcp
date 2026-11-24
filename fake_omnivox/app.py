@@ -61,6 +61,8 @@ def courses():
     content = (ROOT / "courses.html").read_text()
     if scenario["name"] == "layout":
         content = content.replace("card-panel-title", "changed-title")
+    if scenario["name"] in ("new_document", "hidden_document"):
+        content = content.replace("Distributed documents 1", "Distributed documents 2")
     return content
 
 
@@ -90,6 +92,7 @@ def documents():
         return text[:start] + text[end:]
     if scenario["name"] == "new_document":
         text = text.replace("</tbody>", second + "</tbody>")
+    # hidden_document: the landing page counts 2 but the listing only shows 1.
     return text
 
 

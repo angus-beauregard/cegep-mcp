@@ -71,3 +71,20 @@ def test_blob_escape_and_symlink(tmp_path):
 )
 def test_guard_denies_remote_writes(url, method, kind):
     assert not ReadOnlyGuard({"college.omnivox.ca"}).permits(url, method, kind)
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://c-lea.omnivox.ca/cvir/Service.aspx?SID=x&cxvir=y", True),
+        ("https://c-lea.omnivox.ca/cvir/InitialiseLea.ovx?Info=x&ReturnUrl=y", True),
+        ("https://c-lea.omnivox.ca/cvir/Service.aspx?Info=anything", False),
+        ("https://evil.test/cvir/Service.aspx?SID=x", False),
+        ("https://c-lea.omnivox.ca/cvir/dtrv/Supprimer.aspx", False),
+    ],
+)
+def test_bootstrap_hops_are_redirect_only_and_never_carry_actions(url, expected):
+    guard = ReadOnlyGuard({"c-lea.omnivox.ca"})
+    assert guard.bootstrap_hop(url) is expected
+    # Not usable as a direct navigation unless the redirect handler approved it.
+    assert not guard.permits(url, "GET", "document")
