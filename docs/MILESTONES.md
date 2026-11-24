@@ -12,7 +12,7 @@ Principles from the owner's answers (apply to every milestone):
 
 Each milestone ends with: `make verify` green, acceptance checks below, a commit, and a PROGRESS.md entry. Live Omnivox is contacted only when the owner says so.
 
-## M1 — Versioned data core (offline) — IN PROGRESS
+## M1 — Versioned data core (offline) — DONE (commit 6bf8cb9)
 1. Entity state (`active` / `removed`), `first_seen`, `last_seen`, `removed_at`, `version`.
 2. `entity_versions` history: every observed version kept; tag `current` / `superseded` / `removed`.
 3. Typed change events: `created`, `updated`, `removed`, `restored`, with per-field diffs and a monotonically increasing `seq` cursor.
@@ -42,18 +42,18 @@ News, What's new (every sub-list), events carousel, academic calendar, class sch
 ## M5 — Agent-facing API
 1. Tag-first, multi-stream search (`search_depth`: thorough default, balanced, fast).
 2. Provenance on every item (source stream, observed_at, version) so conflicts are visible.
-3. Course-outline extraction (evaluation dates, topics) as separate data points.
+3. Course-outline extraction (evaluation dates, topics) as separate data points. Calendar event titles carry the content ("Biology: Test 2 + Slides 13-14"); the description is used only for specific extracted topics.
 4. Per-consumer change cursors (`changes_since` resume).
 - Accept: contract tests; a "study for test X" fixture scenario returns outline + practice tests + relevant MIO.
 
 ## M6 — Settings and local web dashboard
 Onboarding (login mode, schedule, search depth, mark-as-read), status, reconciliation view, storage guard. Localhost only.
 
-## M7 — Drafts and message workflow
-Drafts stay local; agent can fetch teacher/course context to compose. Pushing a draft into the compose box, and any sending, are gated behind a separate explicit owner decision (see QUESTIONS.md).
+## M7 — Local drafts and assignment staging
+MIO message drafts saved locally with course/teacher context for the agent. Assignment work files saved in a local staging folder per assignment (never uploaded). No remote write path exists (owner decision 2026-11-24); the read-only guard test stays.
 
 ## M8 — Reliability and release
 Retries, screenshots on failure, storage guard and purge checks, Claude client checkpoint, 14-day trial, multi-arch Docker, secret scan, private GitHub repo, license and permission note.
 
 ## Later
-Document-to-calendar-event descriptions; R-score integration; cloud adapters and hosting.
+R-score integration; cloud adapters and hosting.

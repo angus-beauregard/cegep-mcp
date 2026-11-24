@@ -1,8 +1,10 @@
 # Questions and decisions
 
 ## Answered
-1. "R-score screenshots" (2026-11-24): screenshots tied to an R-score prediction app, using the student's Omnivox transcript. Interpretation to confirm: the student screenshots their Omnivox transcript and an R-score prediction app reads it; the MCP only keeps the grades schema stable for that. Deferred integration.
-2. Writing to Omnivox (2026-11-24): the MCP SHOULD be able to send MIO messages and submit assignments, but only after specific, explicit user verification. This reverses the PRD non-goal and rule 3 ("never add any code path that clicks Send/Submit"). Design is pending the verification-mechanism answer; until then no write path is built and the read-only guard stays unchanged.
+1. "R-score screenshots" (2026-11-24): relates to an R-score prediction app that works from the student's Omnivox transcript. Deferred; the grades schema stays stable for it. Interpretation unconfirmed, not blocking.
+2. Writing to Omnivox (2026-11-24, final): **no sending and no submitting.** Messages are drafted and saved locally. Assignment files are prepared and saved on the local computer (not iCloud), never uploaded. The PRD read-only rule and guard stay unchanged.
+3. Calendar (2026-11-24): the event TITLE carries the content, e.g. "Biology: Test 2 + Slides 13-14", including combined days. The description is used only when a class has specific topics extracted from a document. Built in M5.
+4. Live runs (2026-11-24): live read-only runs on the owner's own account are pre-approved.
 
 ## Open
-3. Calendar event descriptions built from documents (owner answer 6): a teacher's schedule document says what each class covers (slides, quiz, lab number). I asked whether linking that document content into calendar event descriptions stays deferred until after the first release. Awaiting answer.
+5. In the last round "Fill compose box only" was ticked, but the written answer says to just save drafts locally. I follow the written answer: nothing touches the Omnivox compose box. Say so if you want compose-box filling (without Send) added later.
