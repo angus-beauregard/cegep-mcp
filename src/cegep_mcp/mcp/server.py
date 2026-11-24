@@ -157,7 +157,13 @@ def create_server(config: Config) -> FastMCP:
     @mcp.tool()
     def get_original_link(doc_id: str) -> dict:
         doc = index.get("documents", doc_id)
-        return envelope([{"id": doc_id, "url": blobs.path(doc["blob_path"]).as_uri()}])
+        if doc.get("external_url"):
+            return envelope([{"id": doc_id, "kind": doc["kind"], "url": doc["external_url"]}])
+        if not doc.get("blob_path"):
+            raise ValueError("This item has no stored original")
+        return envelope(
+            [{"id": doc_id, "kind": "file", "url": blobs.path(doc["blob_path"]).as_uri()}]
+        )
 
     @mcp.tool()
     def list_messages(

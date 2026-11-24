@@ -105,3 +105,18 @@ backed up outside the repo before the live run.
 Open for later milestones: events (5 on mobile) and schedule are not ingested yet (M4); two
 files are converted_state=unsupported (M3); links/videos are metadata only until M3 saves
 link files and resolves the final URL; replaced-file detection by listed size (M3).
+
+## M3 — Documents and links — complete (2026-11-24)
+
+- Browsable `library/<course>/<category>/<date> <title>.<ext>` under the data folder: hard
+  links to the content-addressed originals (no extra disk), `.webloc` + `.url` files for
+  links and videos, and `_superseded/` / `_removed/` folders for replaced or removed items.
+  `cegep-mcp rebuild-library` regenerates it from the index.
+- External links keep the destination the portal prints (not contacted: no third-party
+  requests). Portal videos are resolved to their embedded player as a normal watch link.
+- Replaced files: the listing's filename, size and date are a fingerprint; a change
+  re-downloads, the new hash becomes a new version, the old original and markdown stay.
+- Converters: RTF added; `cegep-mcp reprocess` re-converts stored originals (fixed the 2
+  previously unsupported files; no download). Teacher is parsed from the course card.
+- Live (read-only): 163 documents verified, 147 converted, 16/16 links and videos have a
+  URL, 179 library entries. Verification: `make verify` green (38 tests).

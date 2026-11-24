@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import logging
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -19,6 +20,16 @@ from cegep_mcp.adapters.local.storage import LocalBlobs, SQLiteIndex
 from cegep_mcp.core.budget import text_chunks
 
 logging.getLogger("pypdf").disabled = True
+
+
+def rtf_text(source: str) -> str:
+    """Plain text from RTF: drops destinations and control words, keeps escaped characters."""
+    source = re.sub(r"\{\\\*[^{}]*\}", "", source)
+    source = re.sub(r"\\'([0-9a-fA-F]{2})", lambda m: bytes.fromhex(m[1]).decode("cp1252"), source)
+    source = re.sub(r"\\(par|line|row)\b ?", "\n", source)
+    source = re.sub(r"\\tab\b ?", "\t", source)
+    source = re.sub(r"\\[a-zA-Z]+-?\d* ?|\\[^a-zA-Z]|[{}]", "", source)
+    return re.sub(r"\n{3,}", "\n\n", source).strip()
 
 
 class Documents:
@@ -78,6 +89,8 @@ class Documents:
                     " | ".join(row) for row in csv.reader(io.StringIO(data.decode("utf-8-sig")))
                 )
             ]
+        elif suffix == ".rtf":
+            pages = [rtf_text(data.decode("latin-1"))]
         elif suffix in (".txt", ".md"):
             pages = [data.decode("utf-8-sig", errors="replace")]
         elif suffix in (".png", ".jpg", ".jpeg", ".tiff"):
@@ -139,6 +152,12 @@ class Documents:
                         ),
                     )
         return record
+
+    def reprocess(self, identity: str) -> dict:
+        """Convert a stored original again with the current converters (nothing re-downloaded)."""
+        record = self.index.get("documents", identity)
+        data = self.blobs.get(record["blob_path"])
+        return self.ingest(identity, record["original_name"], data, record)
 
     def read(
         self, identity: str, pages: str | None = None, section: str | None = None

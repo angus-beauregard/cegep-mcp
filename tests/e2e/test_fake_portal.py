@@ -220,3 +220,54 @@ async def test_reconciliation_verifies_and_catches_hidden_items(portal, tmp_path
         "listing_mismatch",
     )
     assert index.get("status", "reconciliation")["verified"] is False
+
+
+@pytest.mark.asyncio
+async def test_replaced_files_links_and_library(portal, tmp_path, monkeypatch):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    await Scraper(config).run("lea")
+    first = index.get("documents", "synthetic")
+    library = tmp_path / "data/library"
+    assert len(list(library.rglob("*.pdf"))) == 1
+
+    # The portal replaces the file under the same id: the listing size changes.
+    scenario["name"] = "replaced_document"
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "ok", result
+    second = index.get("documents", "synthetic")
+    assert second["sha256"] != first["sha256"] and second["pages"] == 2
+    history = index.history("documents", "synthetic")
+    assert [h["tag"] for h in history] == ["superseded", "current"]
+    assert (tmp_path / "data" / history[0]["data"]["blob_path"]).exists()  # old file kept
+    assert len(list(library.rglob("_superseded/*.pdf"))) == 1
+    assert len(list(library.rglob("*.pdf"))) == 2
+
+    scenario["name"] = "with_links"
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "ok", result
+    assert result["reconciliation"]["verified"] is True
+    assert index.get("documents", "link")["external_url"] == "https://example.org/a?b=1"
+    assert index.get("documents", "video")["external_url"] == (
+        "https://www.youtube.com/watch?v=abc123_-X"
+    )
+    webloc = next(library.rglob("*Web page.webloc")).read_text()
+    assert "https://example.org/a?b=1" in webloc
+    assert "URL=https://example.org/a?b=1" in next(library.rglob("*Web page.url")).read_text()

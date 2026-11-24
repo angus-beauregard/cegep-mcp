@@ -16,6 +16,25 @@ def stable(*parts: str) -> str:
     return hashlib.sha256("\x00".join(parts).encode()).hexdigest()[:24]
 
 
+def teacher_from(description: str) -> str | None:
+    """Teacher is the trailing element of the card description (after an em dash or comma)."""
+    tail = description.rsplit("\u2014", 1)[-1] if "\u2014" in description else description
+    last = tail.rsplit(",", 1)[-1].strip()
+    return last if last and not re.search(r"\d", last) and " " in last else None
+
+
+def video_target(html: str) -> str | None:
+    """Destination of a portal video page: its embedded player, as a normal watch link."""
+    frame = BeautifulSoup(html, "html.parser").select_one("iframe[src]")
+    if not frame:
+        return None
+    src = str(frame["src"])
+    if src.startswith("//"):
+        src = "https:" + src
+    match = re.match(r"https?://(?:www\.)?youtube(?:-nocookie)?\.com/embed/([\w-]+)", src)
+    return f"https://www.youtube.com/watch?v={match[1]}" if match else src
+
+
 def courses(html: str, selectors: dict, base: str) -> tuple[list[dict], dict]:
     soup = BeautifulSoup(html, "html.parser")
     cards = soup.select(selectors["cards"])
@@ -37,6 +56,7 @@ def courses(html: str, selectors: dict, base: str) -> tuple[list[dict], dict]:
                 "name": name,
                 "code": code.group() if code else None,
                 "description": description,
+                "teacher": teacher_from(description),
                 "semester": "current",
             }
         )
@@ -233,8 +253,8 @@ def documents(html: str, selectors: dict, course: str, base: str) -> tuple[list[
         if external:
             record["external_url"] = unquote(external)
         records.append(record)
-        if kind == "file":
+        if kind in ("file", "video"):
             targets[identity] = url
-        elif kind in ("video", "unknown"):
+        if kind in ("video", "unknown"):
             record["portal_path"] = urlsplit(url).path
     return records, targets

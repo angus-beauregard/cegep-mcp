@@ -63,6 +63,8 @@ def courses():
         content = content.replace("card-panel-title", "changed-title")
     if scenario["name"] in ("new_document", "hidden_document"):
         content = content.replace("Distributed documents 1", "Distributed documents 2")
+    if scenario["name"] == "with_links":
+        content = content.replace("Distributed documents 1", "Distributed documents 3")
     return content
 
 
@@ -84,6 +86,19 @@ def documents():
         'href="/cvir/ddle/VisualiseDocument.aspx?IDDocCoursDocument=second">Second reading</a>'
         '<span class="date-doc">Jan 2, 2026</span></td></tr>'
     )
+    if scenario["name"] == "replaced_document":
+        return text.replace("(1 KB)", "(2 KB)")
+    if scenario["name"] == "with_links":
+        extra = (
+            '<tr class="itemDataGridAltern"><td><a class="lblTitreDocumentDansListe" '
+            "href=\"javascript:CallPageVisualiseDocument('/cvir/ddle/VisualiseDocument.aspx?"
+            "IDDocCoursDocument=link'); ValiderLienDocExterne('https%3a%2f%2fexample.org%2fa%3fb%3d1');"
+            '">Web page</a></td></tr>'
+            '<tr class="itemDataGrid"><td><a class="lblTitreDocumentDansListe" '
+            "href=\"javascript:VisualiserVideo('/cvir/ddle/VisualiseVideo.aspx?"
+            "IDDocCoursDocument=video', true);\">Lecture video</a></td></tr>"
+        )
+        return text.replace("</tbody>", extra + "</tbody>")
     if scenario["name"] == "remove_document":
         start, end = text.index('<tr class="itemDataGrid"'), text.index("</tr>") + 5
         return text[:start] + second + text[end:]
@@ -112,10 +127,17 @@ def instructions():
     return '<span id="lblEnonce">Synthetic instructions. Never submit this automatically.</span><form method="post" action="/send"><button>Send</button></form>'
 
 
+@app.get("/cvir/ddle/VisualiseVideo.aspx", response_class=HTMLResponse)
+def video():
+    return '<iframe src="https://www.youtube.com/embed/abc123_-X"></iframe>'
+
+
 @app.get("/cvir/ddle/VisualiseDocument.aspx")
 def pdf():
     writer = PdfWriter()
     writer.add_blank_page(width=100, height=100)
+    if scenario["name"] == "replaced_document":
+        writer.add_blank_page(width=100, height=100)
     output = io.BytesIO()
     writer.write(output)
     return Response(

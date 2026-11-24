@@ -114,7 +114,7 @@ class ReadOnlyGuard:
             "/cvir/doce/default.aspx",
             "/cvir/ddle/listedocuments.aspx",
             "/cvir/ddle/visualisedocument.aspx",
-            "/cvir/ddle/visualisedocument.aspx",
+            "/cvir/ddle/visualisevideo.aspx",
             "/cvir/note/listeevalcvir.ovx",
             "/cvir/dtrv/listetravauxetu.aspx",
             "/cvir/dtrv/depottravail.aspx",

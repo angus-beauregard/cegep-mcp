@@ -66,6 +66,39 @@ def scrape(scope: str = "all"):
 
 
 @app.command()
+def reprocess(only_unsupported: bool = True):
+    """Re-convert stored originals with the current converters; nothing is downloaded."""
+    from cegep_mcp.adapters.local.storage import LocalBlobs, SQLiteIndex
+    from cegep_mcp.documents import Documents
+
+    config = Config.load()
+    index = SQLiteIndex(config.root / "index.sqlite3")
+    docs = Documents(LocalBlobs(config.root / "data"), index)
+    done = 0
+    for record in index.list("documents", kind="file"):
+        if only_unsupported and record.get("converted_state") != "unsupported":
+            continue
+        docs.reprocess(record["id"])
+        done += 1
+    typer.echo(f"Reprocessed {done} documents.")
+
+
+@app.command("rebuild-library")
+def rebuild_library():
+    """Regenerate the browsable library folder from the index (originals are untouched)."""
+    from cegep_mcp import library
+    from cegep_mcp.adapters.local.storage import LocalBlobs, SQLiteIndex
+
+    config = Config.load()
+    index = SQLiteIndex(config.root / "index.sqlite3")
+    everything = index.list("documents", include_removed=True)
+    removed = [d for d in everything if d.get("record_state") == "removed"]
+    active = [d for d in everything if d.get("record_state") != "removed"]
+    count = library.rebuild(LocalBlobs(config.root / "data"), active, removed)
+    typer.echo(f"Library rebuilt: {count} entries.")
+
+
+@app.command()
 def serve(http: bool = False, port: int = 8765):
     from cegep_mcp.mcp.server import create_server
 

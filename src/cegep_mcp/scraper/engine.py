@@ -8,6 +8,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from bs4 import BeautifulSoup
 from playwright.async_api import async_playwright
 
+from cegep_mcp import library
 from cegep_mcp.adapters.local.storage import LocalBlobs, SQLiteIndex, now
 from cegep_mcp.config import Config
 from cegep_mcp.core import reconcile
@@ -83,7 +84,11 @@ class Scraper:
         if not seen or len(missing) > max(3, len(active) // 2):
             self.errors.append({"page": kind, "error": "removal_blocked_incomplete_listing"})
             return []
-        return self.index.mark_missing(kind, seen, **scope)
+        gone = self.index.mark_missing(kind, seen, **scope)
+        if kind == "documents":
+            for identity in gone:
+                library.retire(self.docs.blobs, self.index.get("documents", identity))
+        return gone
 
     async def run(self, scope="courses"):
         session = self.config.root / "session/storage_state.json"
@@ -241,26 +246,52 @@ class Scraper:
                 )
             )
 
+    FINGERPRINT = ("listed_file", "listed_size", "posted_at")
+
     async def save_documents(self, context, course, items, downloads):
         for item in items:
+            item = dict(
+                item,
+                course_code=course["code"],
+                course_name=course["name"],
+                teacher=course.get("teacher"),
+            )
             try:
                 known = self.index.get("documents", item["id"])
             except ValueError:
                 known = None
-            if known is not None:
-                self.index.upsert("documents", item["id"], known | item)
-                continue
-            if item["kind"] != "file":
-                # Links and videos have no file to download; the listing is the data point.
-                self.index.upsert("documents", item["id"], item)
-                continue
             try:
-                await self.download(context, course, item, downloads[item["id"]])
+                if item["kind"] == "file":
+                    changed = known is not None and any(
+                        known.get(k) is not None and known.get(k) != item.get(k)
+                        for k in self.FINGERPRINT
+                    )
+                    if known is None or changed or not known.get("blob_path"):
+                        await self.download(context, course, item, downloads[item["id"]])
+                        continue
+                elif item["kind"] == "video" and not (known or {}).get("external_url"):
+                    html = await self.fetch_page(context, downloads[item["id"]])
+                    item = dict(item, external_url=parsers.video_target(html))
+                record = (known or {}) | item
+                self.index.upsert("documents", item["id"], record)
+                library.place(self.docs.blobs, self.index.get("documents", item["id"]))
             except Exception as error:
-                # One bad file must not hide the rest; it is retried on the next run.
+                # One bad item must not hide the rest; it is retried on the next run.
                 self.errors.append(
                     {"page": "documents", "error": type(error).__name__, "item": item["id"]}
                 )
+
+    async def fetch_page(self, context, target: str) -> str:
+        await asyncio.sleep(random.uniform(1, 3))
+        if not self.guard.permits(target, "GET", "document"):
+            raise ValueError("Blocked route")
+        self.guard.requests += 1
+        if self.guard.requests > self.config.max_requests:
+            raise RuntimeError("Request cap reached")
+        response = await context.request.get(target, max_redirects=0)
+        if response.status != 200:
+            raise RuntimeError("Page fetch failed")
+        return await response.text()
 
     async def download(self, context, course, item, target):
         await asyncio.sleep(random.uniform(1, 3))
@@ -289,9 +320,11 @@ class Scraper:
             item,
             course_code=course["code"],
             course_name=course["name"],
+            teacher=course.get("teacher"),
             source_page=urlsplit(target).path,
         )
-        self.docs.ingest(item["id"], name, await response.body(), metadata)
+        record = self.docs.ingest(item["id"], name, await response.body(), metadata)
+        library.place(self.docs.blobs, record)
 
     async def read_mio(self, page, url):
         await self.visit(page, url)

@@ -262,7 +262,9 @@ class SQLiteIndex:
             data["removed_at"] = row["removed_at"]
         return data
 
-    def list(self, kind: str, include_removed: bool = False, **filters: Any) -> builtins.list[dict]:
+    def list(
+        self, kind: str, /, include_removed: bool = False, **filters: Any
+    ) -> builtins.list[dict]:
         rows = self.db.execute(
             "SELECT data,state,removed_at FROM entities WHERE kind=?"
             + ("" if include_removed else " AND state='active'")

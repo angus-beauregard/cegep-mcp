@@ -21,7 +21,7 @@ def test_every_listed_item_is_kept_across_row_classes_and_kinds():
         "d": "video",
         "doce": "unknown",  # no document id in the link: row id is used, item still stored
     }
-    assert set(downloads) == {"plan", "a", "b"}
+    assert set(downloads) == {"plan", "a", "b", "d"}  # files, plus the video page to resolve
     assert by_id["plan"]["course_plan"] is True and by_id["plan"]["category"] == "[PLAN_COURS]"
     assert by_id["a"]["category"] == "Week notes" and by_id["a"]["unseen"] is True
     assert by_id["a"]["posted_at"] == "Sep 1, 2026"

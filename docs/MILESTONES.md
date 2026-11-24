@@ -28,7 +28,7 @@ Each milestone ends with: `make verify` green, acceptance checks below, a commit
 4. Fix the known gaps: semester filter, grade-row parser (101 rows vs 77), evaluation layout, document listing (86 vs 160).
 - Accept: fake portal with a hidden-item scenario fails verification; live run (owner approval) matches mobile counts: 160 documents, 20 assignments, 77 grades, 5 events for Fall 2026.
 
-## M3 — Documents and links
+## M3 — Documents and links — DONE
 1. Link items saved as `.webloc`/`.url` with the redirect-resolved final URL; no page archiving.
 2. Uploaded files: full original kept per version; replaced/removed files tagged, old blob retained.
 3. Detect replaced files cheaply (listing size/date, then hash on re-download of changed items).
