@@ -484,3 +484,89 @@ async def test_mark_as_read_avoid_never_opens_unread_messages(portal, tmp_path, 
     unread = [m for m in inbox if m["unread"]]
     assert unread and all(m["body_state"] == "unread_skipped" and "body" not in m for m in unread)
     assert all(m["body_state"] == "fetched" for m in inbox if not m["unread"])
+
+
+def _login_stub(monkeypatch):
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+
+
+@pytest.mark.asyncio
+async def test_transient_server_errors_are_retried_then_screenshotted(
+    portal, tmp_path, monkeypatch
+):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+    from fake_omnivox.app import FAILS
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url, retry_backoff=(0, 0, 0))
+    _login_stub(monkeypatch)
+    await authenticate(config)
+
+    scenario["name"], FAILS["left"] = "flaky", 2  # fails twice, then recovers: no error
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "ok" and result["errors"] == [], result
+    assert len(SQLiteIndex(tmp_path / "index.sqlite3").list("documents")) == 1, result
+
+    scenario["name"] = "down"  # never recovers: three attempts, then a private screenshot
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "partial" and result["errors"][0]["error"] == "Transient"
+    shots = list((tmp_path / "raw/screenshots").glob("*.png"))
+    assert len(shots) == 1 and oct(shots[0].stat().st_mode & 0o777) == "0o600"
+
+
+@pytest.mark.asyncio
+async def test_three_failed_runs_mark_the_scraper_broken_until_a_manual_success(
+    portal, tmp_path, monkeypatch
+):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.jobs import scheduler
+    from cegep_mcp.scraper.login import authenticate
+    from cegep_mcp.scraper.runner import run_scrape
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url, retry_backoff=(0,))
+    _login_stub(monkeypatch)
+    await authenticate(config)
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    scenario["name"] = "layout"
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            await run_scrape(config, "courses")
+    health = index.get("status", "health")
+    assert health["consecutive_failures"] == 3 and health["scraper_broken"] is True
+
+    calls = []
+
+    async def spy(cfg, scope):
+        calls.append(scope)
+
+    monkeypatch.setattr(scheduler, "run_scrape", spy)
+    monkeypatch.setattr(
+        scheduler,
+        "datetime",
+        type(
+            "D",
+            (),
+            {"now": staticmethod(lambda tz: __import__("datetime").datetime(2026, 1, 1, 12, 0))},
+        ),
+    )
+    await scheduler.scheduled_scrape(config)
+    assert calls == []  # broken: scheduled runs stop
+
+    scenario["name"] = "normal"
+    assert (await run_scrape(config, "courses"))["state"] == "ok"
+    assert index.get("status", "health")["scraper_broken"] is False

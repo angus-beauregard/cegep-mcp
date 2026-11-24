@@ -20,6 +20,7 @@ class Config:
     timezone: str = "America/Montreal"
     semester: str = "current"
     interval_hours: int = 3
+    retry_backoff: tuple[float, ...] = (0, 3, 8)
     search_depth: str = "thorough"
     min_free_bytes: int = 1024**3
     events_months_back: int = 4

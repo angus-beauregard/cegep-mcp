@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from cegep_mcp.adapters.local.storage import SQLiteIndex
 from cegep_mcp.config import Config
 from cegep_mcp.scraper.runner import run_scrape
 
@@ -15,7 +16,16 @@ async def scheduled_scrape(config: Config):
     minute = current.hour * 60 + current.minute
     if 90 < minute < 300:
         return
-    await run_scrape(config, "all")
+    index = SQLiteIndex(config.root / "index.sqlite3")
+    try:
+        if index.get("status", "health").get("scraper_broken"):
+            return  # three failures in a row: stop until a manual refresh succeeds
+    except ValueError:
+        pass
+    try:
+        await run_scrape(config, "all")
+    except Exception:
+        pass  # recorded in status; the next interval tries again unless broken
 
 
 async def run_scheduler(config: Config):

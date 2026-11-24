@@ -48,6 +48,15 @@ def setup():
     )
 
 
+@app.command("install-browser")
+def install_browser():
+    """Download the private Chromium used for refreshes (about 100 MB, once)."""
+    import subprocess
+    import sys
+
+    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True)
+
+
 @app.command()
 def login(interactive: bool = False):
     config = Config.load()
@@ -181,20 +190,56 @@ def serve(http: bool = False, port: int = 8765):
 
 
 @app.command()
-def doctor():
-    from cegep_mcp.adapters.local.storage import SQLiteIndex
+def doctor(as_json: bool = False):
+    """Plain-words health report. Safe to paste into a GitHub issue (no private data)."""
+    from cegep_mcp import health
+
+    result = health.report(Config.load())
+    if as_json:
+        typer.echo(json.dumps(result))
+    else:
+        typer.echo("\n".join(result["lines"]))
+    raise typer.Exit(0 if result["ok"] else 1)
+
+
+@app.command("scheduled-scrape")
+def scheduled_scrape():
+    """One scheduled refresh (quiet hours and broken-scraper pause apply). Used by launchd."""
+    from cegep_mcp.jobs.scheduler import scheduled_scrape as run
+
+    asyncio.run(run(Config.load()))
+
+
+@app.command("schedule-install")
+def schedule_install():
+    """Write the macOS launchd job that refreshes every few hours. Prints how to start it."""
+    import shutil
+
+    from cegep_mcp import health
 
     config = Config.load()
-    index = SQLiteIndex(config.root / "index.sqlite3")
-    typer.echo(
-        json.dumps(
-            {
-                "status": index.list("status"),
-                "trial": "pending",
-                "session_saved": (config.root / "session/storage_state.json").exists(),
-            }
-        )
+    executable = shutil.which("cegep-mcp")
+    if not executable:
+        raise typer.BadParameter("Install the cegep-mcp command first (see README).")
+    health.PLIST.parent.mkdir(parents=True, exist_ok=True)
+    health.PLIST.write_text(health.launchd_plist(executable, config.interval_hours))
+    health.PLIST.chmod(0o644)
+    typer.echo(f"Wrote {health.PLIST}")
+    typer.echo(f"Start it with: launchctl bootstrap gui/$(id -u) {health.PLIST}")
+    typer.echo("Stop it with:  cegep-mcp schedule-remove")
+
+
+@app.command("schedule-remove")
+def schedule_remove():
+    import subprocess
+
+    from cegep_mcp import health
+
+    subprocess.run(
+        ["launchctl", "bootout", f"gui/{__import__('os').getuid()}", str(health.PLIST)], check=False
     )
+    health.PLIST.unlink(missing_ok=True)
+    typer.echo("Schedule removed.")
 
 
 @app.command("export-calendar")

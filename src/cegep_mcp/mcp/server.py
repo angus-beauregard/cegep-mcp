@@ -324,20 +324,11 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def doctor() -> dict:
-        used = sum(p.stat().st_size for p in config.root.rglob("*") if p.is_file())
-        return envelope(
-            [
-                {
-                    "storage_used": used,
-                    "storage_warning": used >= 4 * 1024**3,
-                    "mark_as_read": config.mark_as_read,
-                    "semester": config.semester,
-                    "selectors_version": 1,
-                    "trial": "pending",
-                }
-            ]
-            + index.list("status")
-        )
+        """Plain-words health report with no private data: login, last/next refresh, scraper
+        state, completeness check, unknown item types, storage and config."""
+        from cegep_mcp import health
+
+        return envelope([health.report(config)])
 
     @mcp.tool()
     def get_overview(cursor: str | None = None) -> dict:

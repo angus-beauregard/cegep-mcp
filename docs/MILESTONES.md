@@ -52,7 +52,7 @@ Onboarding (login mode, schedule, search depth, mark-as-read), status, reconcili
 ## M7 — Local drafts and assignment staging — DONE
 MIO message drafts saved locally with course/teacher context for the agent. Assignment work files saved in a local staging folder per assignment (never uploaded). No remote write path exists (owner decision 2026-11-24); the read-only guard test stays.
 
-## M8 — Reliability and release
+## M8 — Reliability and release — DONE except the 14-day trial
 Retries, screenshots on failure, storage guard and purge checks, Claude client checkpoint, 14-day trial, multi-arch Docker, secret scan, private GitHub repo, license and permission note.
 
 ## Later

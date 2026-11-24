@@ -8,6 +8,7 @@ from html import unescape as html_unescape
 from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import async_playwright
 
 from cegep_mcp import library
@@ -24,6 +25,10 @@ def _same_page(current: str, expected: str) -> bool:
     """Compare host and path only; Chromium re-encodes redirect query strings."""
     a, b = urlsplit(current), urlsplit(expected)
     return (a.hostname, a.path.lower()) == (b.hostname, b.path.lower())
+
+
+class Transient(Exception):
+    """A failure worth retrying (server error), as opposed to a changed layout."""
 
 
 class Scraper:
@@ -47,12 +52,30 @@ class Scraper:
         self.counts: dict[str, int] = {}
         self.errors: list[dict] = []
         self.checks: list[dict] = []
+        self.last_status = 200
         self.mio_claimed: dict[str, str] = {}
         self.expected_unread_mio: int | None = None
 
     async def visit(self, page, url: str):
+        """Load a page politely. Transient failures are retried twice with backoff; a session
+        that needs signing in again is never retried here."""
         self.guard.approve_read(url)
+        last: Exception | None = None
+        for pause in self.config.retry_backoff:
+            if pause:
+                await asyncio.sleep(pause)
+            try:
+                return await self._visit_once(page, url)
+            except RuntimeError:
+                raise  # needs_login
+            except (PlaywrightError, Transient) as error:
+                last = error
+        await self.capture_failure(page)
+        raise last or Transient("visit failed")
+
+    async def _visit_once(self, page, url: str):
         await asyncio.sleep(random.uniform(1, 3))
+        self.last_status = 200
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         for _ in range(8):
             target = self.guard.redirects.get(page.url)
@@ -66,7 +89,30 @@ class Scraper:
         if "/Login/" in page.url or "/mfa/" in page.url:
             self.guard.needs_login = True
             raise RuntimeError("needs_login")
+        if self.last_status >= 500:
+            raise Transient(f"server error {self.last_status}")
         return await page.content()
+
+    def note_status(self, response) -> None:
+        """Remember the status of the latest page (document) load, redirects included."""
+        if (
+            response.request.resource_type == "document"
+            and response.request.frame.parent_frame is None
+        ):
+            self.last_status = response.status
+
+    async def capture_failure(self, page) -> None:
+        """Keep a private screenshot of the failing page (outside the repository, owner-only)."""
+        try:
+            folder = self.config.root / "raw" / "screenshots"
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            path = folder / f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%S')}.png"
+            await page.screenshot(path=str(path), timeout=5000)
+            path.chmod(0o600)
+            for old in sorted(folder.glob("*.png"))[:-20]:
+                old.unlink()
+        except Exception:
+            pass  # a missing screenshot must never hide the original failure
 
     def save(self, kind, records, scope: dict | None = None):
         for record in records:
@@ -112,6 +158,7 @@ class Scraper:
             context = await browser.new_context(storage_state=str(session), service_workers="block")
             await context.route("**/*", self.guard.route)
             page = await context.new_page()
+            page.on("response", self.note_status)
             try:
                 home_html = await self.visit(page, self.config.base_url + "/intr/")
                 if scope in ("all", "home"):

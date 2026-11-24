@@ -88,8 +88,14 @@ def service(Info: str):
     return RedirectResponse(routes[Info])
 
 
+FAILS = {"left": 0}
+
+
 @app.get("/cvir/ddle/ListeDocuments.aspx", response_class=HTMLResponse)
 def documents():
+    if scenario["name"] == "down" or (scenario["name"] == "flaky" and FAILS["left"] > 0):
+        FAILS["left"] -= 1
+        return HTMLResponse("unavailable", status_code=503)
     text = (ROOT / "documents.html").read_text()
     second = (
         '<tr class="itemDataGrid" id="synthetic-row-2"><td><a class="lblTitreDocumentDansListe" '

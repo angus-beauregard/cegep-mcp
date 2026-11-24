@@ -187,3 +187,28 @@ Verification: `make verify` green (63 tests); the live page was loaded and inspe
   a second test asserts no tool name contains send/submit/upload/register.
 Verification: `make verify` green (66 tests); a live draft round trip resolved a real teacher
 and was deleted.
+
+## M8 — Reliability and release prep — complete except the 14-day trial (2026-11-24)
+
+Done and verified:
+- Retries: page loads retry twice with backoff on server errors and timeouts (never on an
+  expired session); a failing page leaves a private screenshot (owner-only, outside the repo,
+  last 20 kept); three failed runs in a row set `scraper_broken` and pause scheduled runs
+  until a manual run succeeds; one automatic re-login on an expired session.
+- `doctor` (CLI and MCP tool): plain words, no private data; names the failing page and field
+  after a layout change (mutation test), lists unknown item types, storage vs the 4 GB guard,
+  config, schedule state. `schedule-install` writes the launchd job (not started by itself).
+- Storage/low-disk guard (refuses to refresh under 1 GiB free); `purge` tested against a fake
+  Keychain and a temporary home.
+- Real stdio client session against the server process (docs/CLIENTS.md).
+- Container: `make docker-verify` green on arm64 (74 tests); the service image builds for
+  linux/amd64 and linux/arm64. Dependency licenses regenerated, none copyleft.
+- Secret hygiene: the secret scan passes, and the real Keychain values are absent from every
+  branch and tag in git history. Note: the T3 app's local checkpoint refs (`refs/t3/...`) hold
+  an old snapshot containing the plaintext `login.md` from before it was migrated to the
+  Keychain; those refs are local only and are never pushed. Consider changing the college
+  password and re-enrolling the authenticator, since that plaintext file existed on disk.
+
+NOT done, and not claimed: the 14-day reliability trial (95%+ scrape success on the schedule).
+Start it with `cegep-mcp schedule-install` and the printed `launchctl bootstrap` command, then
+check `cegep-mcp doctor` daily. Also not verified: other MCP clients (docs/CLIENTS.md).
