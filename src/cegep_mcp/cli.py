@@ -12,11 +12,19 @@ def main() -> None:
 
 
 @main.command()
-def login() -> None:
-    """Open a headed browser. Log in yourself, then this tool saves the session."""
-    from cegep_mcp.scraper.login import interactive_login
+@click.option("--auto", is_flag=True, help="Use stored credentials (requires setup-credentials first).")
+def login(auto: bool) -> None:
+    """Open a headed browser to log in, or use --auto for unattended login."""
+    if auto:
+        from cegep_mcp.scraper.auto_login import auto_login
 
-    interactive_login()
+        success = auto_login()
+        if not success:
+            raise SystemExit(1)
+    else:
+        from cegep_mcp.scraper.login import interactive_login
+
+        interactive_login()
 
 
 @main.command("setup-credentials")
