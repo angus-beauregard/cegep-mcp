@@ -13,10 +13,16 @@ class Config:
     base_url: str = "https://johnabbott.omnivox.ca"
     login_mode: str = "stored-credentials"
     mark_as_read: str = "allow"
-    max_requests: int = 300
+    max_requests: int = 1500
+    mio_body_days: int | None = 150
+    mio_details_per_run: int = 400
+    mio_max_pages: int = 120
     timezone: str = "America/Montreal"
     semester: str = "current"
     interval_hours: int = 3
+    min_free_bytes: int = 1024**3
+    events_months_back: int = 4
+    events_months_ahead: int = 2
 
     @classmethod
     def load(cls) -> "Config":

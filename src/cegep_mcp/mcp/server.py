@@ -310,9 +310,9 @@ def create_server(config: Config) -> FastMCP:
         nonlocal last_refresh
         import time
 
-        from cegep_mcp.scraper.engine import Scraper
+        from cegep_mcp.scraper.runner import run_scrape
 
-        if scope not in ("courses", "lea", "all"):
+        if scope not in ("courses", "lea", "home", "mio", "all"):
             raise ValueError("Invalid scope")
         if tasks or time.monotonic() - last_refresh < 600:
             return envelope([{"state": "rate_limited"}])
@@ -321,7 +321,7 @@ def create_server(config: Config) -> FastMCP:
 
         async def run():
             try:
-                await Scraper(config).run(scope)
+                await run_scrape(config, scope)
             except Exception:
                 index.upsert("status", "job", {"id": identity, "state": "failed"})
 

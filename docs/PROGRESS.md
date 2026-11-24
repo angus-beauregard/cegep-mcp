@@ -120,3 +120,15 @@ link files and resolves the final URL; replaced-file detection by listed size (M
   previously unsupported files; no download). Teacher is parsed from the course card.
 - Live (read-only): 163 documents verified, 147 converted, 16/16 links and videos have a
   URL, 179 library entries. Verification: `make verify` green (38 tests).
+
+## M4 — Remaining data streams — complete (2026-11-24)
+
+Added: latest news (full body + links), What's new (per-service counts), class calendar
+events (month walk, per-class, tombstoned when removed), weekly schedule from the course
+card, MIO (inbox, sent, drafts, deleted; paged; bodies within `mio_body_days`; attachments
+downloaded and converted like documents; per-run detail cap; messages in two folders keyed
+separately). Added a single scrape runner with a lock, one automatic re-login, and a
+low-disk guard. The old MIO code keyed messages by row position (tr1...); those 7 records
+are retired (kept, tagged removed).
+
+Verification: `make verify` green (48 tests). Live results: see the M4 live note below.

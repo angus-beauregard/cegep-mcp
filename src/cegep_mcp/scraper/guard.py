@@ -4,6 +4,10 @@ import asyncio
 from html import escape
 from urllib.parse import parse_qs, urljoin, urlsplit
 
+# Product-wide web part ids (the same for every college) for the two read-only home panels.
+NEWS_PART = "00000000-0000-0000-0003-000000000007"
+WHATS_NEW_PART = "00000000-0000-0000-0003-000000000008"
+
 
 class ReadOnlyGuard:
     def __init__(self, hosts: set[str], max_requests: int = 300, local_origin: str | None = None):
@@ -28,19 +32,7 @@ class ReadOnlyGuard:
         parsed = urlsplit(url)
         if not self.allowed_origin(url):
             raise ValueError("Read target outside configured portal")
-        if any(
-            word in parsed.path.lower()
-            for word in (
-                "composer",
-                "supprim",
-                "delete",
-                "envoyer",
-                "send",
-                "register",
-                "paiement",
-                "logout",
-            )
-        ):
+        if any(word in parsed.path.lower() for word in self.PROHIBITED):
             raise ValueError("Write target is prohibited")
         self.approved.add(url)
 
@@ -53,6 +45,8 @@ class ReadOnlyGuard:
         "register",
         "paiement",
         "logout",
+        "ajout",
+        "modif",
     )
 
     def bootstrap_hop(self, url: str) -> bool:
@@ -68,23 +62,32 @@ class ReadOnlyGuard:
             return True
         return path == "/cvir/service.aspx" and "Info" not in parse_qs(parsed.query)
 
-    def permits(self, url: str, method: str, resource_type: str) -> bool:
+    PAGER_TARGET = "ctl00$cntFormulaire$btnChangerPage"
+
+    def pagination_post(self, url: str, post_data: str | None) -> bool:
+        """The only POST ever allowed: a MIO list changing page (no delete/search/sort)."""
         u = urlsplit(url)
+        if not self.allowed_origin(url) or not post_data:
+            return False
+        if not u.path.lower().endswith("/commun/message/mioliste.aspx"):
+            return False
+        form = parse_qs(post_data, keep_blank_values=True)
+        return (
+            form.get("__EVENTTARGET") == [self.PAGER_TARGET]
+            and all(a.isdigit() for a in form.get("__EVENTARGUMENT", ["x"]))
+            and form.get("__EVENTARGUMENT", [""])[0] != ""
+            and form.get("ctl00$cntFormulaire$hidIDDeleteID", [""]) == [""]
+        )
+
+    def permits(
+        self, url: str, method: str, resource_type: str, post_data: str | None = None
+    ) -> bool:
+        u = urlsplit(url)
+        if method == "POST":
+            return self.pagination_post(url, post_data)
         if not self.allowed_origin(url) or method != "GET":
             return False
-        if any(
-            word in u.path.lower()
-            for word in (
-                "composer",
-                "supprim",
-                "delete",
-                "envoyer",
-                "send",
-                "register",
-                "paiement",
-                "logout",
-            )
-        ):
+        if any(word in u.path.lower() for word in self.PROHIBITED):
             return False
         if resource_type in ("image", "stylesheet", "font", "script"):
             return u.path.lower().endswith(
@@ -134,13 +137,24 @@ class ReadOnlyGuard:
             return True
         if path == "/intr/module/servicesexterne/redirigemio.ashx":
             return True
+        if path.endswith("/commun/message/readattachement.ashx"):
+            return {"IdMessage", "IdAttachement"} <= set(parse_qs(u.query))
+        query = parse_qs(u.query)
+        if path == "/intr/webpart.ajax":
+            return query.get("IdWebPart") == [WHATS_NEW_PART]
+        if path == "/intr/webpart.gestion":
+            return query.get("IdWebPart") == [NEWS_PART] and query.get("mode") == ["one"]
+        if path == "/intr/ui/webparts/siteintra_actualites/webpart_2_liste.aspx":
+            return True
+        if path == "/cvir/clre/default.aspx":
+            return query.get("cal") == ["classe"] and "mode" in query
         if path == "/intr/module/servicesexterne/skytech.aspx":
             return parse_qs(u.query).get("IdService") == ["CVIE"]
         return False
 
     async def route(self, route) -> None:
         request = route.request
-        if not self.permits(request.url, request.method, request.resource_type):
+        if not self.permits(request.url, request.method, request.resource_type, request.post_data):
             self.blocked += 1
             path = urlsplit(request.url).path
             if (

@@ -37,7 +37,10 @@ def folder_for(record: dict) -> str:
 
 
 def target_name(record: dict, suffix: str) -> str:
-    return f"{stamp(record.get('posted_at'))} {safe(record['title'])}{suffix}"
+    title = safe(record["title"])
+    if suffix and title.lower().endswith(suffix.lower()):
+        title = title[: -len(suffix)]  # titles that already carry their extension
+    return f"{stamp(record.get('posted_at'))} {title}{suffix}"
 
 
 def _webloc(url: str) -> bytes:

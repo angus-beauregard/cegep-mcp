@@ -48,7 +48,17 @@ async def totp_post(request: Request):
 def home(request: Request):
     if scenario["name"] == "expired" or request.cookies.get("synthetic_session") != "valid":
         return RedirectResponse("/Login/Account/Login")
-    return '<a href="/intr/Module/ServicesExterne/Skytech.aspx?IdService=CVIE">Léa</a><a href="/intr/Module/ServicesExterne/RedirigeMio.ashx">Mio</a>'
+    news = (
+        '<a class="carte-portail carte-actualite" title="Synthetic news" '
+        'href="/intr/webpart.gestion?IdWebPart=00000000-0000-0000-0003-000000000007&amp;mode=one&amp;idNews=1&amp;idProv=2">x</a>'
+    )
+    return (
+        '<a href="/intr/Module/ServicesExterne/Skytech.aspx?IdService=CVIE">Léa</a>'
+        '<a href="/intr/Module/ServicesExterne/RedirigeMio.ashx">Mio</a>'
+        '<a class="hlkConfig" href="/intr/UI/WebParts/SiteIntra_Actualites/WebPart_2_Liste.aspx?FSA=true">all</a>'
+        + news
+        + "<script>$.ajax({ url: \"/intr/webpart.ajax?IdWebPart=00000000-0000-0000-0003-000000000008&L=ANG&Ref=1\", type: 'GET' });</script>"
+    )
 
 
 @app.get("/intr/Module/ServicesExterne/Skytech.aspx")
@@ -144,4 +154,155 @@ def pdf():
         output.getvalue(),
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="synthetic.pdf"'},
+    )
+
+
+NEWS_ITEM = (
+    '<a class="carte-portail carte-actualite" title="Synthetic news" '
+    'href="/intr/webpart.gestion?IdWebPart=00000000-0000-0000-0003-000000000007&amp;mode=one&amp;idNews=1&amp;idProv=2">x</a>'
+)
+
+
+@app.get("/intr/UI/WebParts/SiteIntra_Actualites/WebPart_2_Liste.aspx", response_class=HTMLResponse)
+def news_list():
+    return NEWS_ITEM
+
+
+@app.get("/intr/webpart.gestion", response_class=HTMLResponse)
+def news_detail():
+    return (
+        '<div class="nouvelle"><h1 class="titre">Synthetic news</h1>'
+        '<div class="description">Body text <a href="https://example.org/x">link</a></div></div>'
+    )
+
+
+@app.get("/intr/webpart.ajax", response_class=HTMLResponse)
+def whats_new():
+    return (
+        '<a class="carte-portail carte-QDN" data-type-service="MIO" title="Access your Mio">'
+        '<div class="carte-portail-titre">2 new Mio</div></a>'
+        '<a class="carte-portail carte-QDN" data-type-service="cvir_docu" title="View them now">'
+        '<div class="carte-portail-titre">1 new documents from your teachers</div></a>'
+    )
+
+
+@app.get("/cvir/clre/default.aspx", response_class=HTMLResponse)
+def class_calendar(mois: int = 11):
+    month = {10: "October", 11: "November", 12: "December"}.get(mois, "January")
+    event = ""
+    if mois == 11 and scenario["name"] != "event_removed":
+        event = (
+            '<td class="TexteDansCelluleMois"><div class="divToolTip"><div>Class:101-ABC-05 sect. 00001<br/>'
+            '<span style="font-weight:bold">Assessment</span><br/>Midterm<br/>Weight 20%<br/><br/>'
+            'Date November 20, 2026<br/></div></div><span><a class="LienModifEvenement" '
+            'href="/cvir/Service.aspx?IDEval=555&amp;Info=x">Midterm</a></span></td>'
+        )
+        if scenario["name"] == "new_event":
+            event += event.replace("555", "556").replace("Midterm", "Quiz")
+    return (
+        f'<table><tr><td id="uCalendrierUnMois_tdLienMoisPrec"><a class="LienMoisPrecSuiv" '
+        f'href="default.aspx?mode=mois&amp;annee=2026&amp;mois={mois - 1}&amp;jour=1&amp;cal=classe">prev</a></td>'
+        f'<td class="NomMois"> {month} 2026 </td>'
+        f'<td id="uCalendrierUnMois_tdLienMoisSuiv"><a class="LienMoisPrecSuiv" '
+        f'href="default.aspx?mode=mois&amp;annee=2026&amp;mois={mois + 1}&amp;jour=1&amp;cal=classe">next</a></td></tr>'
+        f"<tr>{event}</tr></table>"
+    )
+
+
+MIO = "/WebApplication/Module.MIOE"
+MESSAGES = {
+    "inbox": [f"11111111-0000-0000-0000-00000000000{n}" for n in range(1, 6)],
+    "sent": ["22222222-0000-0000-0000-000000000001", "11111111-0000-0000-0000-000000000002"],
+}
+
+
+@app.get("/intr/Module/ServicesExterne/RedirigeMio.ashx")
+def mio_redirect():
+    return RedirectResponse(f"{MIO}/Default.aspx")
+
+
+@app.get(f"{MIO}/Default.aspx", response_class=HTMLResponse)
+def mio_root():
+    return (
+        '<frameset rows="10%,*"><frame name="frHaut" src="about:blank"/>'
+        f'<frame name="frMilieu" src="{MIO}/Commun/Message/MioListeDetailFrameset.aspx"/></frameset>'
+    )
+
+
+@app.get(f"{MIO}/Commun/Message/MioListeDetailFrameset.aspx", response_class=HTMLResponse)
+def mio_frameset():
+    return (
+        '<frameset rows="50%,50%"><frame name="FrListeHaut" '
+        f'src="{MIO}/Commun/Message/MioListe.aspx?NomCategorie=SEARCH_FOLDER_MioRecu&amp;C=X&amp;E=X&amp;L=X"/>'
+        '<frame name="FrListeBas" src="about:blank"/></frameset>'
+    )
+
+
+def _mio_page(folder: str, page_number: int) -> str:
+    ids = MESSAGES.get(folder, [])
+    per_page = 2
+    chunk = ids[page_number * per_page : (page_number + 1) * per_page]
+    rows = "".join(
+        f'<tr class="norm{" newmsg" if n == 0 else ""}" data-ismioenvoi="{int(folder == "sent")}" id="tr{n + 1}">'
+        f'<td><div data-message="{m}"></div></td><td class="name"><span class="msgUser">Teacher {n}</span></td>'
+        f'<td class="lsTdTitle"><div><em>Subject {m[-1]}</em> preview</div></td>'
+        f'<td class="fileSize">{"1 Kb" if m.endswith("1") else ""}{"PieceJointe" if m.endswith("1") else ""}</td>'
+        f'<td class="date">2026-11-2{n} at 10:00</td></tr>'
+        for n, m in enumerate(chunk)
+    )
+    pages = max(1, -(-len(ids) // per_page))
+    nxt = (
+        f"<a href=\"javascript:__doPostBack('ctl00$cntFormulaire$btnChangerPage','{page_number + 1}')\">&gt;</a>"
+        if page_number + 1 < pages
+        else ""
+    )
+    pager = nxt + "".join(
+        f"<a href=\"javascript:__doPostBack('ctl00$cntFormulaire$btnChangerPage','{p}')\">{p + 1}</a>"
+        for p in range(max(1, -(-len(ids) // per_page)))
+    )
+    return (
+        '<form name="aspnetForm" method="post"><input type="hidden" name="__EVENTTARGET" value=""/>'
+        '<input type="hidden" name="__EVENTARGUMENT" value=""/>'
+        '<input type="hidden" name="ctl00$cntFormulaire$hidIDDeleteID" value=""/>'
+        f'<table id="lstMIO">{rows}</table>{pager}</form>'
+        "<script>function __doPostBack(t,a){var f=document.forms[0];f.__EVENTTARGET.value=t;"
+        "f.__EVENTARGUMENT.value=a;f.submit();}</script>"
+    )
+
+
+@app.api_route(
+    f"{MIO}/Commun/Message/MioListe.aspx", methods=["GET", "POST"], response_class=HTMLResponse
+)
+async def mio_list(request: Request, NomCategorie: str = "SEARCH_FOLDER_MioRecu"):
+    folder = {"SEARCH_FOLDER_MioRecu": "inbox", "SEARCH_FOLDER_MioEnvoye": "sent"}.get(
+        NomCategorie, "other"
+    )
+    number = 0
+    if request.method == "POST":
+        form = await request.form()
+        number = int(str(form.get("__EVENTARGUMENT", "0")))
+    return _mio_page(folder, number)
+
+
+@app.get(f"{MIO}/Commun/Message/MioDetail.aspx", response_class=HTMLResponse)
+def mio_detail(m: str = "", c: str = ""):
+    attachment = ""
+    if m.endswith("1"):
+        attachment = f'<a href="{MIO}/Commun/Message/ReadAttachement.ashx?IdMessage={m}&amp;IdAttachement=att-{m[-12:]}">notes.pdf</a>'
+    return (
+        f'<div class="cDe">Teacher</div><div class="cA">Me</div><div class="cDate">2026-11-20</div>'
+        f'<div class="cSujet">Subject</div><div class="cBody">Body of {m}</div><div class="cAttach">{attachment}</div>'
+    )
+
+
+@app.get(f"{MIO}/Commun/Message/ReadAttachement.ashx")
+def mio_attachment(IdMessage: str, IdAttachement: str):
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    output = io.BytesIO()
+    writer.write(output)
+    return Response(
+        output.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="notes.pdf"'},
     )

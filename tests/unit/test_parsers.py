@@ -37,3 +37,11 @@ def test_portal_counts_read_the_landing_checksums():
     only = next(iter(counts.values()))
     assert only["documents"] == 1 and only["assignments"] == 1
     assert only["new_documents"] is None  # absent text is unverifiable, never zero
+
+
+def test_schedule_from_card_description():
+    items = parsers.schedule_from("Lect. 00018 - Mon 9:05, Wed 13:30, Ada Lovelace", "c", "Biology")
+    assert [(i["weekday"], i["start_time"]) for i in items] == [(0, "09:05"), (2, "13:30")]
+    assert parsers.schedule_from("Group 00001 — Example Teacher", "c", "x") == []
+    assert parsers.teacher_from("Lect. 00018 - Mon 13:30, Ada Lovelace") == "Ada Lovelace"
+    assert parsers.schedule_from("Lun 8:00, mar 10:30", "c", "x")[1]["weekday"] == 1

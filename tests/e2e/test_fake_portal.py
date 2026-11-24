@@ -30,9 +30,16 @@ async def test_browser_and_layout_mutation():
         await page.goto("https://synthetic.omnivox.ca/cvir/doce/Default.aspx")
         records, targets = courses(await page.content(), SELECTORS["courses"], page.url)
         assert len(records) == 1
-        assert set(targets[records[0]["id"]]) == {"documents", "grades", "evaluations"}
+        assert set(targets[records[0]["id"]]) == {
+            "documents",
+            "grades",
+            "evaluations",
+            "calendar_events",
+        }
         guard = ReadOnlyGuard({"synthetic.omnivox.ca"})
-        for url in targets[records[0]["id"]].values():
+        for kind, url in targets[records[0]["id"]].items():
+            if kind == "calendar_events":
+                continue  # the calendar GET path is allowed by rule, not by exact approval
             assert not guard.permits(url, "GET", "document")
             guard.approve_read(url)
             assert guard.permits(url, "GET", "document")
@@ -271,3 +278,156 @@ async def test_replaced_files_links_and_library(portal, tmp_path, monkeypatch):
     webloc = next(library.rglob("*Web page.webloc")).read_text()
     assert "https://example.org/a?b=1" in webloc
     assert "URL=https://example.org/a?b=1" in next(library.rglob("*Web page.url")).read_text()
+
+
+@pytest.mark.asyncio
+async def test_home_streams_and_class_events(portal, tmp_path, monkeypatch):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+
+    result = await Scraper(config).run("home")
+    assert result["state"] == "ok", result
+    news = index.get("news_items", "1")
+    assert news["title"] == "Synthetic news" and news["body"].startswith("Body text")
+    assert news["links"] == ["https://example.org/x"]
+    assert {(w["service"], w["count"]) for w in index.list("whats_new_items")} == {
+        ("MIO", 2),
+        ("cvir_docu", 1),
+    }
+
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "ok", result
+    [event] = index.list("calendar_events")
+    assert (event["type"], event["weight"], event["date"], event["evaluation_ref"]) == (
+        "Assessment",
+        20.0,
+        "2026-11-20",
+        "555",
+    )
+    assert event["start"] == "2026-11-20" and event["title"] == "Midterm"
+
+    scenario["name"] = "new_event"
+    await Scraper(config).run("lea")
+    assert len(index.list("calendar_events")) == 2
+    scenario["name"] = "event_removed"  # an empty month is legitimate for events
+    result = await Scraper(config).run("lea")
+    assert result["state"] == "ok", result
+    assert index.list("calendar_events") == []
+    assert len(index.list("calendar_events", include_removed=True)) == 2
+
+
+@pytest.mark.asyncio
+async def test_expired_session_relogs_in_once(portal, tmp_path, monkeypatch):
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper import runner
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    logins = []
+
+    async def recover(cfg):
+        logins.append(1)
+        scenario["name"] = "normal"  # the fresh session works again
+        return await authenticate(cfg)
+
+    monkeypatch.setattr(runner, "authenticate", recover)
+    scenario["name"] = "expired"
+    assert (await runner.run_scrape(config, "courses"))["state"] == "ok"
+    assert len(logins) == 1
+
+    async def still_expired(cfg):
+        logins.append(1)
+        return {"login_state": "authenticated"}
+
+    monkeypatch.setattr(runner, "authenticate", still_expired)
+    scenario["name"] = "expired"
+    with pytest.raises(RuntimeError):
+        await runner.run_scrape(config, "courses")
+    assert len(logins) == 2  # exactly one more attempt: no loop
+
+
+@pytest.mark.asyncio
+async def test_mio_folders_pages_bodies_and_attachments(portal, tmp_path, monkeypatch):
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url, mio_body_days=None)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    index.upsert("messages", "tr1", {"folder": "inbox", "subject": "legacy position id"})
+
+    result = await Scraper(config).run("mio")
+    assert result["state"] == "ok", result
+    inbox = index.list("messages", folder="inbox")
+    assert len(inbox) == 5  # three pages of two; every page walked, legacy 'tr1' retired
+    assert index.get("messages", "tr1")["record_state"] == "removed"
+    assert len(index.list("messages", folder="sent")) == 2  # one is also in the inbox
+    assert index.get("messages", "sent/11111111-0000-0000-0000-000000000002")[
+        "message_id"
+    ].startswith("1111")
+    first = index.get("messages", "11111111-0000-0000-0000-000000000001")
+    assert first["body"] == "Body of 11111111-0000-0000-0000-000000000001"
+    assert first["body_state"] == "fetched" and first["unread"] is True
+    assert first["has_attachment"] is True
+    assert first["attachments"][0]["name"] == "notes.pdf"
+    doc = index.get("documents", first["attachments"][0]["document_id"])
+    assert doc["pages"] == 1 and doc["course_code"] == "MIO"
+    assert len(list((tmp_path / "data/library").rglob("*.pdf"))) == 2  # inbox + sent attachments
+
+    before = index.db.execute("select count(*) from change_events").fetchone()[0]
+    await Scraper(config).run("mio")  # nothing new: bodies are not fetched again
+    assert index.db.execute("select count(*) from change_events").fetchone()[0] == before
+
+    # Capped bodies stay pending and are picked up later.
+    index.db.execute("DELETE FROM entities WHERE kind='messages'")
+    index.db.execute("DELETE FROM entity_versions WHERE kind='messages'")
+    index.db.commit()
+    capped = Config(root=tmp_path, base_url=url, mio_body_days=None, mio_details_per_run=2)
+    capped_result = await Scraper(capped).run("mio")
+    states = [m["body_state"] for m in index.list("messages", folder="inbox")]
+    assert (states.count("fetched"), states.count("pending")) == (2, 3), capped_result
+    await Scraper(capped).run("mio")
+    states = [m["body_state"] for m in index.list("messages", folder="inbox")]
+    assert states.count("fetched") == 4

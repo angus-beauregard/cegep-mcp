@@ -60,9 +60,9 @@ def login(interactive: bool = False):
 
 @app.command()
 def scrape(scope: str = "all"):
-    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.runner import run_scrape
 
-    typer.echo(json.dumps(asyncio.run(Scraper(Config.load()).run(scope))))
+    typer.echo(json.dumps(asyncio.run(run_scrape(Config.load(), scope))))
 
 
 @app.command()

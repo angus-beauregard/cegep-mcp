@@ -3,7 +3,9 @@
 import asyncio
 import random
 import re
-from urllib.parse import unquote, urljoin, urlsplit
+from datetime import UTC, datetime, timedelta
+from html import unescape as html_unescape
+from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 from playwright.async_api import async_playwright
@@ -45,6 +47,7 @@ class Scraper:
         self.counts: dict[str, int] = {}
         self.errors: list[dict] = []
         self.checks: list[dict] = []
+        self.mio_claimed: dict[str, str] = {}
 
     async def visit(self, page, url: str):
         self.guard.approve_read(url)
@@ -69,9 +72,16 @@ class Scraper:
             self.index.upsert(kind, record["id"], record)
         self.counts[kind] = self.counts.get(kind, 0) + len(records)
         if scope is not None:
-            self.reconcile(kind, {record["id"] for record in records}, scope)
+            self.reconcile(
+                kind,
+                {record["id"] for record in records},
+                scope,
+                allow_empty=kind == "calendar_events",
+            )
 
-    def reconcile(self, kind: str, seen: set[str], scope: dict) -> list[str]:
+    def reconcile(
+        self, kind: str, seen: set[str], scope: dict, allow_empty: bool = False
+    ) -> list[str]:
         """Tag items missing from a complete listing as removed, never delete them.
 
         Refuses when the listing is empty or would remove most of what we hold, since
@@ -81,7 +91,7 @@ class Scraper:
         missing = active - seen
         if not missing:
             return []
-        if not seen or len(missing) > max(3, len(active) // 2):
+        if (not seen and not allow_empty) or len(missing) > max(3, len(active) // 2):
             self.errors.append({"page": kind, "error": "removal_blocked_incomplete_listing"})
             return []
         gone = self.index.mark_missing(kind, seen, **scope)
@@ -102,13 +112,19 @@ class Scraper:
             await context.route("**/*", self.guard.route)
             page = await context.new_page()
             try:
-                await self.visit(page, self.config.base_url + "/intr/")
+                home_html = await self.visit(page, self.config.base_url + "/intr/")
+                if scope in ("all", "home"):
+                    try:
+                        await self.read_home(context, page, home_html)
+                    except Exception as error:
+                        self.errors.append({"page": "home", "error": type(error).__name__})
+                    await self.visit(page, self.config.base_url + "/intr/")
+                    if scope == "home":
+                        return self.finish_partial("home")
                 mio = await page.locator(SELECTORS["home"]["mio"]).first.get_attribute("href")
                 if scope == "mio":
-                    await self.read_mio(page, urljoin(self.config.base_url, mio))
-                    mio_result = {"state": "partial", "counts": self.counts, "errors": self.errors}
-                    self.index.upsert("status", "mio", mio_result)
-                    return mio_result
+                    await self.read_mio(context, page, urljoin(self.config.base_url, mio))
+                    return self.finish_partial("mio")
                 lea = await page.locator(SELECTORS["home"]["lea"]).first.get_attribute("href")
                 await self.visit(page, urljoin(self.config.base_url, lea))
                 landing = await page.content()
@@ -118,12 +134,16 @@ class Scraper:
                 )
                 self.save("courses", records)
                 for course in records:
+                    self.save(
+                        "schedule_items",
+                        parsers.schedule_from(course["description"], course["id"], course["name"]),
+                        {"course_id": course["id"]},
+                    )
+                for course in records:
                     self.index.upsert("portal_counts", course["id"], expected[course["id"]])
                 if scope != "courses":
                     for n, course in enumerate(records, 1):
                         for kind, url in targets[course["id"]].items():
-                            if kind == "calendar_events":
-                                continue
                             try:
                                 await self.read_course_page(
                                     context, page, course, n, kind, url, expected[course["id"]]
@@ -132,7 +152,7 @@ class Scraper:
                                 self.errors.append({"page": kind, "error": type(error).__name__})
                                 self.page_failed(course, n, kind, expected[course["id"]])
                     if scope == "all":
-                        await self.read_mio(page, urljoin(self.config.base_url, mio))
+                        await self.read_mio(context, page, urljoin(self.config.base_url, mio))
                 state = "partial" if self.errors else "ok"
                 result = {
                     "state": state,
@@ -176,6 +196,15 @@ class Scraper:
                     f"course {number}", names[kind], expected.get(names[kind]), None, held
                 )
             )
+
+    def finish_partial(self, name: str) -> dict:
+        result = {
+            "state": "partial" if self.errors else "ok",
+            "counts": self.counts,
+            "errors": self.errors,
+        }
+        self.index.upsert("status", name, dict(result, last_scrape=now()))
+        return result
 
     def finish_reconciliation(self) -> dict:
         summary = reconcile.summarize(self.checks)
@@ -229,6 +258,8 @@ class Scraper:
                     len(self.index.list("evaluations", **scope)),
                 )
             )
+        elif kind == "calendar_events":
+            await self.read_events(page, course, html)
         elif kind == "documents":
             if "ListeDocuments.aspx" not in page.url:
                 raise ValueError("Document listing did not load")
@@ -247,6 +278,61 @@ class Scraper:
             )
 
     FINGERPRINT = ("listed_file", "listed_size", "posted_at")
+
+    async def read_events(self, page, course, first_html):
+        """Walk the class calendar month by month, using the page's own previous/next links."""
+        selectors = SELECTORS["events"]
+        start = parsers.calendar_month(first_html, selectors, course["id"])
+        base = page.url
+        self.save_events(course["id"], start)
+        for key, steps in (
+            ("prev", self.config.events_months_back),
+            ("next", self.config.events_months_ahead),
+        ):
+            month = start
+            for _ in range(steps):
+                if not month[key]:
+                    break
+                html = await self.visit(page, urljoin(base, month[key]))
+                month = parsers.calendar_month(html, selectors, course["id"])
+                self.save_events(course["id"], month)
+
+    def save_events(self, course_id: str, month: dict) -> None:
+        for event in month["events"]:
+            event["start"] = event["date"]
+        scope = {"course_id": course_id, "month": month["month"]}
+        self.save("calendar_events", month["events"], scope)
+
+    async def read_home(self, context, page, home_html):
+        base = page.url
+        selectors = SELECTORS["news"]
+        cards, targets = parsers.news_cards(home_html, selectors, base)
+        listing = BeautifulSoup(home_html, "html.parser").select_one(selectors["list_link"])
+        if listing and listing.get("href"):
+            list_html = await self.fetch_page(context, urljoin(base, str(listing["href"])))
+            more, more_targets = parsers.news_cards(list_html, selectors, base)
+            cards += [c for c in more if c["id"] not in targets]
+            targets |= more_targets
+        for card in cards:
+            try:
+                known = self.index.get("news_items", card["id"])
+            except ValueError:
+                known = None
+            if known is not None and known.get("body") is not None:
+                self.index.upsert("news_items", card["id"], known | card)
+                continue
+            detail = parsers.news_detail(
+                await self.fetch_page(context, targets[card["id"]]), selectors
+            )
+            self.index.upsert("news_items", card["id"], card | detail)
+        self.counts["news_items"] = len(cards)
+        url = re.search(r'url:\s*"(/intr/webpart\.ajax\?IdWebPart=[^"]+)"', home_html)
+        if not url:
+            raise parsers.LayoutChanged("home: what's new loader missing")
+        panel = await self.fetch_page(context, urljoin(base, html_unescape(url[1])))
+        items = parsers.whats_new(panel, SELECTORS["whats_new"])
+        self.save("whats_new_items", items)
+        self.reconcile("whats_new_items", {i["id"] for i in items}, {}, allow_empty=True)
 
     async def save_documents(self, context, course, items, downloads):
         for item in items:
@@ -326,49 +412,155 @@ class Scraper:
         record = self.docs.ingest(item["id"], name, await response.body(), metadata)
         library.place(self.docs.blobs, record)
 
-    async def read_mio(self, page, url):
+    FOLDERS = {
+        "SEARCH_FOLDER_MioRecu": "inbox",
+        "SEARCH_FOLDER_MioEnvoye": "sent",
+        "SEARCH_FOLDER_Brouillon": "drafts",
+        "SEARCH_FOLDER_MioSupprimer": "deleted",
+    }
+
+    @staticmethod
+    def _folder_url(base: str, folder: str, path: str | None = None, **extra: str) -> str:
+        parts = urlsplit(base)
+        query = dict(parse_qsl(parts.query))
+        query.pop("NomCategorie", None)
+        query.update(extra)
+        if folder:
+            query["NomCategorie"] = folder
+        return urlunsplit(parts._replace(path=path or parts.path, query=urlencode(query)))
+
+    async def read_mio(self, context, page, url):
         await self.visit(page, url)
-        selectors = SELECTORS["mio"]
         inbox = page.frame_locator('[name="frMilieu"]').frame_locator('[name="FrListeHaut"]')
-        await inbox.locator("#lstMIO").wait_for()
+        await inbox.locator("#lstMIO").wait_for(state="attached")
         frame = page.frame(name="FrListeHaut")
         if not frame:
-            self.errors.append({"page": "messages", "error": "Missing inbox frame"})
-            return
-        rows = frame.locator(SELECTORS["mio"]["rows"])
-        cached = {message["id"]: message for message in self.index.list("messages", folder="inbox")}
-        self.errors.append({"page": "messages", "error": "Inbox pagination coverage unverified"})
-        for n in range(await rows.count()):
-            row = rows.nth(n)
-            subject = await row.locator(SELECTORS["mio"]["subject"]).inner_text()
-            sender = await row.locator(SELECTORS["mio"]["sender"]).inner_text()
-            date = await row.locator(SELECTORS["mio"]["date"]).inner_text()
-            identity = await row.get_attribute("id") or parsers.stable(sender, subject, date)
-            unread = "newmsg" in (await row.get_attribute("class") or "")
-            if identity in cached:
-                continue
-            detail = page.frame(name="FrListeBas")
-            if not detail:
-                raise parsers.LayoutChanged("MIO detail frame missing")
+            raise parsers.LayoutChanged("MIO inbox frame missing")
+        base = frame.url
+        budget = {"details": self.config.mio_details_per_run}
+        for folder, name in self.FOLDERS.items():
+            try:
+                await self.read_mio_folder(context, page, frame, base, folder, name, budget)
+            except parsers.LayoutChanged:
+                raise
+            except Exception as error:
+                self.errors.append({"page": f"mio_{name}", "error": type(error).__name__})
+
+    async def read_mio_folder(self, context, page, frame, base, folder, name, budget):
+        selectors = SELECTORS["mio"]
+        if folder != "SEARCH_FOLDER_MioRecu":
+            async with page.expect_event(
+                "framenavigated", predicate=lambda f: f == frame, timeout=20000
+            ):
+                await frame.evaluate(
+                    "(u) => { setTimeout(() => { window.location.href = u }, 0) }",
+                    self._folder_url(base, folder),
+                )
+        await frame.locator("#lstMIO").wait_for(state="attached")
+        seen: dict[str, dict] = {}
+        complete = False
+        for number in range(self.config.mio_max_pages):
+            rows = parsers.mio_rows(await frame.content(), selectors)
+            fresh = [r for r in rows if r["id"] not in seen]
+            if not fresh:
+                complete = True
+                break
+            for row in fresh:
+                seen[row["id"]] = row
+            nxt = frame.locator("a[href*=btnChangerPage]", has_text=re.compile(r"^\s*>\s*$"))
+            if await nxt.count() == 0:
+                complete = True  # no "next" link: this was the last page
+                break
             await asyncio.sleep(random.uniform(1, 3))
-            async with page.expect_event("framenavigated", predicate=lambda frame: frame == detail):
-                await row.locator(selectors["subject"]).click()
-            body = await detail.locator(selectors["body"]).inner_text()
-            attachments = await detail.locator(selectors["attachments"]).all_text_contents()
-            self.save(
-                "messages",
-                [
-                    {
-                        "id": identity,
-                        "subject": subject,
-                        "sender": sender,
-                        "date": date,
-                        "unread": unread,
-                        "folder": "inbox",
-                        "body": body,
-                        "attachments": [
-                            {"name": name.strip()} for name in attachments if name.strip()
-                        ],
-                    }
-                ],
+            async with page.expect_event(
+                "framenavigated", predicate=lambda f: f == frame, timeout=20000
+            ):
+                await nxt.first.click()
+            await frame.locator("#lstMIO").wait_for(state="attached")
+        messages = list(seen.values())
+        for row in messages:
+            row["folder"] = name
+            row["message_id"] = row["id"]
+            # The same message can sit in two folders (e.g. sent and inbox): keep both.
+            if self.mio_claimed.setdefault(row["id"], name) != name:
+                row["id"] = f"{name}/{row['id']}"
+            await self.mio_message(context, base, folder, row, budget)
+        self.counts[f"messages_{name}"] = len(messages)
+        if complete:
+            keys = {m["id"] for m in messages}
+            self.reconcile("messages", keys, {"folder": name}, allow_empty=True)
+        else:
+            self.errors.append({"page": f"mio_{name}", "error": "page_limit_reached"})
+
+    def _wants_body(self, row: dict) -> bool:
+        days = self.config.mio_body_days
+        if days is None or not row.get("date"):
+            return True
+        return row["date"] >= (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
+
+    async def mio_message(self, context, base, folder, row, budget):
+        try:
+            known = self.index.get("messages", row["id"])
+        except ValueError:
+            known = None
+        record = (known or {}) | row
+        if known and known.get("body_state") == "fetched":
+            self.index.upsert("messages", row["id"], record)
+            return
+        if not self._wants_body(row):
+            record["body_state"] = "outside_window"
+        elif budget["details"] <= 0:
+            record["body_state"] = "pending"
+        else:
+            budget["details"] -= 1
+            detail_url = self._folder_url(
+                base,
+                "",
+                "/WebApplication/Module.MIOE/Commun/Message/MioDetail.aspx",
+                m=row["message_id"],
+                c=folder,
             )
+            try:
+                html = await self.fetch_page(context, detail_url)
+                detail = parsers.mio_detail(html, SELECTORS["mio"], detail_url)
+                attachments = []
+                for attachment in detail.pop("attachments"):
+                    attachments.append(await self.mio_attachment(context, row, attachment))
+                record |= detail | {"attachments": attachments, "body_state": "fetched"}
+            except Exception as error:
+                record["body_state"] = "pending"
+                self.errors.append({"page": "mio_message", "error": type(error).__name__})
+        self.index.upsert("messages", row["id"], record)
+
+    async def mio_attachment(self, context, row, attachment):
+        entry = {"id": attachment["id"], "name": attachment["name"]}
+        try:
+            await asyncio.sleep(random.uniform(1, 3))
+            if not self.guard.permits(attachment["url"], "GET", "document"):
+                raise ValueError("Blocked attachment route")
+            self.guard.requests += 1
+            response = await context.request.get(attachment["url"], max_redirects=0)
+            if response.status != 200:
+                raise RuntimeError("Attachment download failed")
+            record = self.docs.ingest(
+                f"mio-{attachment['id']}",
+                attachment["name"],
+                await response.body(),
+                {
+                    "course_id": "mio",
+                    "course_code": "MIO",
+                    "course_name": "MIO messages",
+                    "category": f"{row['folder']} - {row['sender'] or 'unknown'}",
+                    "title": attachment["name"],
+                    "posted_at": row.get("date_text"),
+                    "kind": "file",
+                    "source": "mio",
+                    "message_id": row["id"],
+                },
+            )
+            library.place(self.docs.blobs, record)
+            entry |= {"document_id": record["id"], "sha256": record["sha256"]}
+        except Exception as error:
+            entry["error"] = type(error).__name__
+            self.errors.append({"page": "mio_attachment", "error": type(error).__name__})
+        return entry

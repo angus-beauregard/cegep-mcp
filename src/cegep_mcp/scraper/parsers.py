@@ -23,6 +23,33 @@ def teacher_from(description: str) -> str | None:
     return last if last and not re.search(r"\d", last) and " " in last else None
 
 
+WEEKDAYS = {
+    "mon": 0, "lun": 0, "tue": 1, "mar": 1, "wed": 2, "mer": 2, "thu": 3, "jeu": 3,
+    "fri": 4, "ven": 4, "sat": 5, "sam": 5, "sun": 6, "dim": 6,
+}  # fmt: skip
+
+
+def schedule_from(description: str, course: str, name: str) -> list[dict]:
+    """Recurring weekly meetings printed on the card, e.g. 'Mon 13:30, Wed 13:30'."""
+    items = []
+    for day, clock in re.findall(r"\b([A-Za-zéû]{3})[a-zéû.]*\s+(\d{1,2}:\d{2})", description):
+        weekday = WEEKDAYS.get(day.lower())
+        if weekday is None:
+            continue
+        start = clock.zfill(5)
+        items.append(
+            {
+                "id": stable(course, str(weekday), start),
+                "course_id": course,
+                "title": name,
+                "weekday": weekday,
+                "start_time": start,
+                "recurring": "weekly",
+            }
+        )
+    return items
+
+
 def video_target(html: str) -> str | None:
     """Destination of a portal video page: its embedded player, as a normal watch link."""
     frame = BeautifulSoup(html, "html.parser").select_one("iframe[src]")
@@ -258,3 +285,176 @@ def documents(html: str, selectors: dict, course: str, base: str) -> tuple[list[
         if kind in ("video", "unknown"):
             record["portal_path"] = urlsplit(url).path
     return records, targets
+
+
+def news_cards(html: str, selectors: dict, base: str) -> tuple[list[dict], dict]:
+    """Latest-news cards (home page or the 'display all' list) and their detail URLs."""
+    soup = BeautifulSoup(html, "html.parser")
+    records: list[dict] = []
+    targets: dict = {}
+    for card in soup.select(selectors["cards"]):
+        href = html_unescape(str(card.get("href", "")))
+        news_id = next(iter(parse_qs(urlsplit(href).query).get("idNews", [])), None)
+        title = str(card.get("title") or card.get_text(" ", strip=True))
+        if not news_id:
+            news_id = stable(title)
+        records.append({"id": news_id, "title": title.strip()})
+        targets[news_id] = urljoin(base, href)
+    return records, targets
+
+
+def news_detail(html: str, selectors: dict) -> dict:
+    soup = BeautifulSoup(html, "html.parser")
+    title = soup.select_one(selectors["detail_title"])
+    body = soup.select_one(selectors["detail_body"])
+    if not title or not body:
+        raise LayoutChanged("news: title or body missing")
+    return {
+        "title": title.get_text(" ", strip=True),
+        "body": body.get_text("\n", strip=True),
+        "links": sorted(
+            {str(a["href"]) for a in body.select("a[href]") if str(a["href"]).startswith("http")}
+        ),
+    }
+
+
+def whats_new(html: str, selectors: dict) -> list[dict]:
+    """The What's-new panel: one card per service, with the portal's own count in its text."""
+    soup = BeautifulSoup(html, "html.parser")
+    records = []
+    for card in soup.select(selectors["cards"]):
+        text_tag = card.select_one(selectors["text"])
+        text = re.sub(r"\s+", " ", (text_tag or card).get_text(" ", strip=True))
+        number = re.search(r"\d+", text)
+        service = str(card.get("data-type-service") or stable(text))
+        records.append(
+            {
+                "id": service,
+                "service": service,
+                "text": text,
+                "count": int(number[0]) if number else None,
+                "action": str(card.get("title") or ""),
+            }
+        )
+    return records
+
+
+def calendar_month(html: str, selectors: dict, course: str) -> dict:
+    """One month of a class calendar: events (from tooltips) and the prev/next month links."""
+    soup = BeautifulSoup(html, "html.parser")
+    month_tag = soup.select_one(selectors["month"])
+    if not month_tag:
+        raise LayoutChanged("events: month header missing")
+    from dateutil.parser import parse
+
+    month = parse(month_tag.get_text(" ", strip=True)).strftime("%Y-%m")
+    events = []
+    for cell in soup.select(selectors["cell"]):
+        links = cell.select(selectors["link"])
+        for n, tip in enumerate(cell.select(selectors["tooltip"])):
+            lines = [x.strip() for x in tip.get_text("\n").split("\n") if x.strip()]
+            bold = tip.select_one("span")
+            kind = bold.get_text(" ", strip=True) if bold else None
+            klass = next((x for x in lines if x.startswith(selectors["class_prefix"])), None)
+            weight = re.search(selectors["weight"], " ".join(lines))
+            when = next((m[1] for x in lines if (m := re.match(selectors["date"], x))), None)
+            rest = [
+                x
+                for x in lines
+                if x != klass
+                and x != kind
+                and not re.match(selectors["date"], x)
+                and not re.search(selectors["weight"], x)
+            ]
+            href = str(links[n]["href"]) if n < len(links) else ""
+            eval_id = re.search(selectors["eval_id"], html_unescape(href))
+            try:
+                day = parse(when).date().isoformat() if when else None
+            except (ValueError, OverflowError):
+                day = None
+            title = rest[0] if rest else ""
+            if day and day[:7] != month:
+                continue  # spill-over day from a neighbouring month: that month's page owns it
+            events.append(
+                {
+                    "id": f"{course}:{eval_id[1]}"
+                    if eval_id
+                    else stable(course, kind or "", title, when or ""),
+                    "course_id": course,
+                    "month": month,
+                    "type": kind,
+                    "title": title,
+                    "class_label": klass,
+                    "weight": float(weight[1]) if weight else None,
+                    "date": day,
+                    "date_text": when,
+                    "evaluation_ref": eval_id[1] if eval_id else None,
+                }
+            )
+
+    def nav(key: str) -> str | None:
+        link = soup.select_one(selectors[key])
+        return html_unescape(str(link["href"])) if link and link.get("href") else None
+
+    return {"month": month, "events": events, "prev": nav("prev"), "next": nav("next")}
+
+
+def mio_rows(html: str, selectors: dict) -> list[dict]:
+    """Messages listed in one page of a MIO folder, keyed by the portal's message id."""
+    soup = BeautifulSoup(html, "html.parser")
+    rows = soup.select(selectors["rows"])
+    if not soup.select_one("#lstMIO"):
+        raise LayoutChanged("mio: list table missing")
+    result = []
+    for row in rows:
+        marker = row.select_one(selectors["message_id"])
+        if not marker or not marker.get("data-message"):
+            raise LayoutChanged("mio: message id missing")
+        title = row.select_one(selectors["subject"])
+        subject_tag = title.select_one("em") if title else None
+        subject = (subject_tag or title).get_text(" ", strip=True) if title else ""
+        date_tag = row.select_one(selectors["date"])
+        date_text = date_tag.get_text(" ", strip=True) if date_tag else ""
+        day = re.search(r"\d{4}-\d{2}-\d{2}", date_text)
+        sender = row.select_one(selectors["sender"])
+        size = row.select_one(selectors["size"])
+        result.append(
+            {
+                "id": str(marker["data-message"]),
+                "subject": subject,
+                "sender": sender.get_text(" ", strip=True) if sender else "",
+                "date_text": date_text,
+                "date": day[0] if day else None,
+                "unread": "newmsg" in str(row.get("class", "")),
+                "has_attachment": selectors["attachment_marker"] in str(row),
+                "size_text": re.sub(r"\s+", " ", size.get_text(" ", strip=True)) if size else None,
+                "sent_by_me": row.get("data-ismioenvoi") == "1",
+            }
+        )
+    return result
+
+
+def mio_detail(html: str, selectors: dict, base: str) -> dict:
+    soup = BeautifulSoup(html, "html.parser")
+    body = soup.select_one(selectors["body"])
+    if not body:
+        raise LayoutChanged("mio: message body missing")
+    attachments = []
+    for link in soup.select(selectors["attachments"]):
+        href = html_unescape(str(link.get("href", "")))
+        query = parse_qs(urlsplit(href).query)
+        if "IdAttachement" not in query:
+            continue
+        attachments.append(
+            {
+                "id": query["IdAttachement"][0],
+                "name": link.get_text(" ", strip=True),
+                "url": urljoin(base, href),
+            }
+        )
+    to = soup.select_one(selectors["recipients"])
+    return {
+        "body": body.get_text("\n", strip=True),
+        "recipients": to.get_text(" ", strip=True) if to else None,
+        "attachments": attachments,
+    }

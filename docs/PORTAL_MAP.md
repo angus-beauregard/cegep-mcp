@@ -46,6 +46,20 @@ Findings 2026-11-24 (live, read-only):
 - Static scripts must not be fetched in parallel through route.fetch (it stalls); the guard
   caps concurrent fetches at 2.
 
+Findings 2026-11-24 (M4, live read-only):
+- News: home cards a.carte-actualite with detail pages /intr/webpart.gestion?mode=one&idNews=;
+  the "Display all" list gives 20. What's new is a plain GET to /intr/webpart.ajax (its URL
+  is in the home page script); one card per service with the portal's own count in its text.
+  Both web-part ids are product-wide constants allow-listed in the guard.
+- Class calendar: /cvir/clre/default.aspx, GET month links; events are tooltip cells
+  (type, title, weight, date, evaluation id). The add-event routes are never visited.
+- MIO: folders are GET lists via NomCategorie (MioRecu, MioEnvoye, Brouillon, MioSupprimer;
+  Categorise/Drapeau are views). Paging is an ASP.NET postback on the list frame; the only
+  POST the guard allows is that page change. Details are GET MioDetail.aspx?m=<id>. The
+  row id attribute (tr1...) is a position; the message id is data-message. Attachments are
+  GET ReadAttachement.ashx. A message can sit in two folders (sent and inbox).
+- Sessions expire after roughly two hours; stored-credentials mode re-logs in once.
+
 Still to measure: pagination, attachments, semester selector, grades/evaluations
 field layout, news details, calendar, standalone headless behavior, trusted-session
 lifetime. Viewing may mark content read; owner explicitly accepts this.

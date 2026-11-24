@@ -21,6 +21,11 @@ mio:
   detail_date: '.cDate'
   detail_recipient: '.cA'
   attachments: '.cAttach a'
+  message_id: '[data-message]'
+  attachment_marker: 'PieceJointe'
+  size: 'td.fileSize'
+  recipients: '.cA'
+  pager_target: 'ctl00$cntFormulaire$btnChangerPage'
 courses:
   cards: '.classes-wrapper .card-panel'
   title: '.card-panel-title'
@@ -38,3 +43,23 @@ counts:
   new_documents: 'New documents\s+(\d+)'
   assignments: 'Assignment instructions\s+(\d+)'
   grade_weight_total: 'Your current grade\s+[\d.]+\s*/\s*([\d.]+)'
+news:
+  cards: 'a.carte-actualite'
+  list_link: 'a.hlkConfig'
+  detail_title: '.nouvelle h1.titre'
+  detail_body: '.nouvelle .description'
+whats_new:
+  cards: 'a.carte-QDN'
+  text: '.carte-portail-titre'
+events:
+  cell: 'td.TexteDansCelluleMois'
+  tooltip: '.divToolTip > div'
+  link: 'span > a'
+  prev: '#uCalendrierUnMois_tdLienMoisPrec a'
+  next: '#uCalendrierUnMois_tdLienMoisSuiv a'
+  month: '.NomMois'
+  class_prefix: 'Class:'
+  weight: 'Weight\s+([\d.]+)%'
+  date: 'Date\s+(.+)'
+  eval_id: 'IDEval=(\d+)'
+

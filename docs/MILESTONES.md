@@ -35,7 +35,7 @@ Each milestone ends with: `make verify` green, acceptance checks below, a commit
 4. Metadata fidelity: original filename, posted date, category, teacher.
 - Accept: replaced-file scenario yields two versions, old one `superseded`; link scenario yields a valid link file.
 
-## M4 — Remaining data streams
+## M4 — Remaining data streams — DONE
 News, What's new (every sub-list), events carousel, academic calendar, class schedule, MIO folders, pagination and attachments, assignment instruction changes.
 - Accept: per-stream reconciliation (M2 style) where the portal shows a count; fixtures and fake-portal scenarios for each.
 

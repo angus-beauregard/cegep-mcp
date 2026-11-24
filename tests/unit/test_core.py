@@ -60,6 +60,18 @@ def test_blob_escape_and_symlink(tmp_path):
     [
         ("https://college.omnivox.ca/Commun/Composer/Send.aspx", "POST", "document"),
         ("https://college.omnivox.ca/cvir/Service.aspx?Info=unknown", "GET", "document"),
+        (
+            "https://college.omnivox.ca/cvir/clre/AjoutModifEvent.aspx?cal=classe&mode=mois",
+            "GET",
+            "document",
+        ),
+        ("https://college.omnivox.ca/cvir/clre/default.aspx?mode=mois", "GET", "document"),
+        ("https://college.omnivox.ca/intr/webpart.ajax?IdWebPart=other", "GET", "document"),
+        (
+            "https://college.omnivox.ca/intr/webpart.gestion?IdWebPart=other&mode=one",
+            "GET",
+            "document",
+        ),
         ("https://evil.test/intr/", "GET", "document"),
         (
             "https://college.omnivox.ca/intr/Module/ServicesExterne/Skytech.aspx?IdService=PAY",
@@ -88,3 +100,29 @@ def test_bootstrap_hops_are_redirect_only_and_never_carry_actions(url, expected)
     assert guard.bootstrap_hop(url) is expected
     # Not usable as a direct navigation unless the redirect handler approved it.
     assert not guard.permits(url, "GET", "document")
+
+
+def test_only_mio_page_changes_may_post():
+    guard = ReadOnlyGuard({"c-mio.omnivox.ca"})
+    page = "https://c-mio.omnivox.ca/WebApplication/Module.MIOE/Commun/Message/MioListe.aspx?x=1"
+    pager = "__EVENTTARGET=ctl00%24cntFormulaire%24btnChangerPage&__EVENTARGUMENT=3"
+    assert guard.permits(page, "POST", "document", pager)
+    for bad in (
+        "__EVENTTARGET=ctl00%24cntFormulaire%24btnTriPostback&__EVENTARGUMENT=1",
+        "__EVENTTARGET=ctl00%24cntFormulaire%24confirmDelete%24btnAction&__EVENTARGUMENT=1",
+        pager + "&ctl00%24cntFormulaire%24hidIDDeleteID=abc",
+        "__EVENTTARGET=ctl00%24cntFormulaire%24btnChangerPage&__EVENTARGUMENT=1;drop",
+        "",
+    ):
+        assert not guard.permits(page, "POST", "document", bad)
+    assert not guard.permits(page.replace("MioListe", "MioDetail"), "POST", "document", pager)
+    assert not guard.permits("https://evil.test/MioListe.aspx", "POST", "document", pager)
+
+
+@pytest.mark.asyncio
+async def test_scrape_refuses_to_run_on_a_full_disk(tmp_path):
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.runner import run_scrape
+
+    config = Config(root=tmp_path, min_free_bytes=10**15)
+    assert (await run_scrape(config))["state"] == "low_disk"
