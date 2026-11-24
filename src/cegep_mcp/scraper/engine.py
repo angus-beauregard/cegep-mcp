@@ -48,6 +48,7 @@ class Scraper:
         self.errors: list[dict] = []
         self.checks: list[dict] = []
         self.mio_claimed: dict[str, str] = {}
+        self.expected_unread_mio: int | None = None
 
     async def visit(self, page, url: str):
         self.guard.approve_read(url)
@@ -332,6 +333,7 @@ class Scraper:
         panel = await self.fetch_page(context, urljoin(base, html_unescape(url[1])))
         items = parsers.whats_new(panel, SELECTORS["whats_new"])
         self.save("whats_new_items", items)
+        self.expected_unread_mio = next((i["count"] for i in items if i["service"] == "MIO"), 0)
         self.reconcile("whats_new_items", {i["id"] for i in items}, {}, allow_empty=True)
 
     async def save_documents(self, context, course, items, downloads):
@@ -472,12 +474,15 @@ class Scraper:
                 complete = True  # no "next" link: this was the last page
                 break
             await asyncio.sleep(random.uniform(1, 3))
-            async with page.expect_event(
-                "framenavigated", predicate=lambda f: f == frame, timeout=20000
-            ):
-                await nxt.first.click()
-            await frame.locator("#lstMIO").wait_for(state="attached")
+            first_id = rows[0]["id"] if rows else None
+            await nxt.first.click(timeout=15000)
+            await self.wait_for_new_page(frame, first_id)
         messages = list(seen.values())
+        if name == "inbox" and complete and self.expected_unread_mio is not None:
+            unread = sum(1 for row in messages if row["unread"])
+            self.checks.append(
+                reconcile.check("mio", "unread_messages", self.expected_unread_mio, unread, None)
+            )
         for row in messages:
             row["folder"] = name
             row["message_id"] = row["id"]
@@ -491,6 +496,21 @@ class Scraper:
             self.reconcile("messages", keys, {"folder": name}, allow_empty=True)
         else:
             self.errors.append({"page": f"mio_{name}", "error": "page_limit_reached"})
+
+    async def wait_for_new_page(self, frame, previous_first_id, timeout=30.0):
+        """The pager reloads the list in place; wait until its first message changes."""
+        pattern = re.compile(r'data-message="([^"]+)"')
+        waited = 0.0
+        while waited < timeout:
+            await asyncio.sleep(0.5)
+            waited += 0.5
+            try:
+                found = pattern.search(await frame.content())
+            except Exception:
+                continue  # frame is mid-reload
+            if found and found[1] != previous_first_id:
+                return
+        raise TimeoutError("MIO page did not change")
 
     def _wants_body(self, row: dict) -> bool:
         days = self.config.mio_body_days

@@ -132,3 +132,11 @@ low-disk guard. The old MIO code keyed messages by row position (tr1...); those 
 are retired (kept, tagged removed).
 
 Verification: `make verify` green (48 tests). Live results: see the M4 live note below.
+
+M4 live result (read-only, 112 requests, no errors): news 20 (all with bodies), What's new 5
+services, schedule 12 weekly meetings, class events 11, documents 164 (a teacher posted one
+during the session; reconciled), MIO inbox 419 + sent 88 messages, bodies for messages within
+the 150-day window (`mio_body_days`; older ones keep list metadata only), attachments
+converted and indexed. Unread MIO count reconciles against the What's new count.
+Environment note: the disk filled during this milestone (outside this project); the scraper
+now refuses to run below 1 GiB free.

@@ -308,7 +308,7 @@ async def test_home_streams_and_class_events(portal, tmp_path, monkeypatch):
     assert news["title"] == "Synthetic news" and news["body"].startswith("Body text")
     assert news["links"] == ["https://example.org/x"]
     assert {(w["service"], w["count"]) for w in index.list("whats_new_items")} == {
-        ("MIO", 2),
+        ("MIO", 3),
         ("cvir_docu", 1),
     }
 
@@ -431,3 +431,28 @@ async def test_mio_folders_pages_bodies_and_attachments(portal, tmp_path, monkey
     await Scraper(capped).run("mio")
     states = [m["body_state"] for m in index.list("messages", folder="inbox")]
     assert states.count("fetched") == 4
+
+
+@pytest.mark.asyncio
+async def test_full_run_reconciles_unread_mio_with_whats_new(portal, tmp_path, monkeypatch):
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.login import authenticate
+    from cegep_mcp.scraper.runner import run_scrape
+
+    url, scenario = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url, mio_body_days=None)
+    monkeypatch.setattr(
+        "cegep_mcp.scraper.login.credentials",
+        lambda: {
+            "username": "synthetic",
+            "password": "synthetic-only",  # pragma: allowlist secret
+            "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+        },
+    )
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    result = await run_scrape(config, "all")
+    assert result["state"] == "ok", result
+    assert result["reconciliation"]["verified"] is True
+    assert result["counts"]["messages_inbox"] == 5 and result["counts"]["news_items"] == 1

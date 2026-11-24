@@ -180,7 +180,7 @@ def news_detail():
 def whats_new():
     return (
         '<a class="carte-portail carte-QDN" data-type-service="MIO" title="Access your Mio">'
-        '<div class="carte-portail-titre">2 new Mio</div></a>'
+        '<div class="carte-portail-titre">3 new Mio</div></a>'
         '<a class="carte-portail carte-QDN" data-type-service="cvir_docu" title="View them now">'
         '<div class="carte-portail-titre">1 new documents from your teachers</div></a>'
     )
