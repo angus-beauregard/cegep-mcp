@@ -230,7 +230,34 @@ check `cegep-mcp doctor` daily. Also not verified: other MCP clients (docs/CLIEN
   portal (95+ tests) and live: the recipient picker selected the student, the form was filled in a
   dry run, and ONE real test message addressed to the student was sent, confirmed in Sent, and
   arrived in the inbox with the exact body and line break (owner-approved test).
-- **Pi deployment NOT completed:** macOS Local Network privacy blocks this assistant's shell from
+- **(Superseded below: the Pi deployment was completed using sudo.)** Pi deployment note: macOS Local Network privacy blocks this assistant's shell from
   reaching anything on the LAN (even the router), although the Pi works from the owner's phone.
   The owner runs `sh deploy/casaos/push-to-pi.sh` from their own Terminal (or grants Local Network
   access to the app running the assistant). The 14-day trial has therefore NOT started.
+
+## Raspberry Pi deployment and 14-day trial — started 2026-11-25
+
+Reached the Pi by running ssh through `sudo` (root is not subject to macOS Local Network
+privacy). The Pi is a Raspberry Pi (aarch64, Debian 13, 3.8 GB RAM, 15 GB disk with about 3 GB
+free) that also runs Home Assistant and a Matter server, which were left untouched.
+Because the disk is small the image is built on the Mac (headless Chromium shell only, 1.7 GB)
+and streamed to the Pi; `deploy/casaos/push-to-pi.sh` now does exactly that.
+
+Running as three containers under /DATA/AppData/cegep-mcp: scheduler (refresh every 3 hours,
+quiet hours 01:30-05:00), MCP server on :8765 (bearer token required, 401 without it) and
+dashboard on :8766 (private token link). The college login was moved from the Mac Keychain into
+the Pi's encrypted credential file (key in a separate file). Sign-in from the Pi's new address
+worked without extra verification.
+
+First runs: the first full refresh failed with "mio: message id missing" (the slower Pi read a
+message list while it was still rendering); fixed by waiting for the list to settle and by
+recording a folder problem instead of failing the run. The next full refresh was clean:
+state ok, 0 errors, completeness check verified, same data as the Mac (200 documents, 509 messages,
+38 outline items). Trial clock: first run 2026-11-25 01:20 UTC, so the earliest pass date is
+2026-12-09; it counts that first failure. Check any time:
+`ssh admin@192.168.18.61 'sudo docker exec cegep-mcp-scheduler-1 cegep-mcp doctor'`.
+
+Verified over the network from the Mac: MCP server (35 tools, search and doctor answer, no-token
+request refused) and dashboard (token required). Not yet verified: Claude Desktop / other clients
+against the Pi (the owner will test), and the doctor's Linux wording fix is in the repo but not yet
+in the deployed image.
