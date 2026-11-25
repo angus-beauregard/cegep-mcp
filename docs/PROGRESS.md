@@ -261,3 +261,27 @@ Verified over the network from the Mac: MCP server (35 tools, search and doctor 
 request refused) and dashboard (token required). Not yet verified: Claude Desktop / other clients
 against the Pi (the owner will test), and the doctor's Linux wording fix is in the repo but not yet
 in the deployed image.
+
+## Public-ready documentation pass — 2026-11-25
+
+- Guides for every platform (macOS, Linux, Docker, Raspberry Pi/CasaOS, Windows via WSL2/Docker),
+  connecting assistants, operations, troubleshooting, server hardening and adapting to other
+  colleges; project policies (SECURITY, CONTRIBUTING, CHANGELOG), issue/PR templates and CI.
+- Every instruction was run, not guessed: macOS-style venv install from a fresh clone, `uv tool
+  install`, Ubuntu 24.04 as a normal user (system libraries as root, browser as the user), the
+  Docker installer from a fresh clone (wrapper, encrypted container store, token 401/OK, localhost
+  only), and `systemd-analyze verify` on the unit files.
+- Defects found by doing that and fixed: the browser installer needs `libatomic1` on minimal Linux
+  (now detected with a clear message); `setup` could not find its own command outside PATH; a bad
+  authenticator key printed a traceback; `purge` failed on a mounted Docker volume; the scheduler
+  counted "no login stored yet" as a failure; 16 MCP tools had no description.
+- Tests keep the docs honest: every `cegep-mcp` command shown must exist, links and anchors must
+  resolve, `docs/TOOLS.md` and `docs/CONFIGURATION.md` are generated from the code and checked,
+  every environment variable must be documented, and no private details may appear.
+- Incident, disclosed: during the clean-room check a test import wrote dummy values into the real
+  macOS Keychain, overwriting the stored college login. It was restored from the Raspberry Pi's
+  encrypted copy and verified by a real sign-in. Safeguards added: `credentials-set` asks before
+  replacing, `credentials-import` refuses without `--replace`, and the test suite is isolated from
+  the real Keychain and home folder by default.
+- Not changed: the Raspberry Pi still runs the previous image (the trial is unaffected); redeploy
+  it with the Raspberry Pi guide when convenient.
