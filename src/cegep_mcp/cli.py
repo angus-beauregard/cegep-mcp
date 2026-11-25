@@ -185,8 +185,10 @@ def credentials_set():
     """Store the college login (Keychain on macOS, encrypted file on Linux); input is hidden."""
     import getpass
 
-    from cegep_mcp.secrets import store, store_credentials
+    from cegep_mcp.secrets import has_credentials, store, store_credentials
 
+    if has_credentials():
+        typer.confirm("A login is already stored. Replace it?", abort=True)
     username = typer.prompt("Student number")
     password = getpass.getpass("Password: ")
     seed = getpass.getpass("Authenticator setup key (the long text, or an otpauth:// link): ")
@@ -210,11 +212,20 @@ def credentials_export():
 
 
 @app.command("credentials-import")
-def credentials_import():
+def credentials_import(
+    replace: bool = typer.Option(
+        False, "--replace", help="Overwrite a login that is already stored."
+    ),
+):
     """Read the login as JSON from stdin (see credentials-export) and store it."""
     import sys
 
-    from cegep_mcp.secrets import FIELDS, store, store_credentials
+    from cegep_mcp.secrets import FIELDS, has_credentials, store, store_credentials
+
+    if has_credentials() and not replace:
+        raise typer.BadParameter(
+            "A login is already stored; nothing was changed. Use --replace to overwrite it."
+        )
 
     try:
         values = json.loads(sys.stdin.read())

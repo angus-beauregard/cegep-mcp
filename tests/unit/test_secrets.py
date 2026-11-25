@@ -112,3 +112,15 @@ async def test_scheduler_waits_quietly_until_setup_is_finished(tmp_path, monkeyp
     secrets.store_credentials(VALUES)
     await scheduler.scheduled_scrape(config)
     assert calls == ["all"]
+
+
+def test_a_stored_login_is_never_silently_replaced():
+    secrets.store_credentials(VALUES)
+    other = json.dumps(VALUES | {"username": "9999999"})
+    refused = CliRunner().invoke(app, ["credentials-import"], input=other)
+    assert refused.exit_code != 0 and "already stored" in refused.output
+    assert secrets.credentials()["username"] == VALUES["username"]  # untouched
+    replaced = CliRunner().invoke(app, ["credentials-import", "--replace"], input=other)
+    assert replaced.exit_code == 0 and secrets.credentials()["username"] == "9999999"
+    declined = CliRunner().invoke(app, ["credentials-set"], input="n\n")
+    assert declined.exit_code != 0 and secrets.credentials()["username"] == "9999999"

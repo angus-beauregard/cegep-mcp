@@ -39,6 +39,9 @@ Run `cegep-mcp login`. If it keeps failing: check the student number and passwor
 ### Your college uses SMS or email codes
 They cannot be automated. Use `cegep-mcp login --interactive` (a visible browser opens; you sign in by hand). Sessions last about two hours, so refreshes will stop until you sign in again.
 
+### "A login is already stored"
+`credentials-set` asks before replacing a stored login, and `credentials-import` refuses unless you add `--replace`. This protects a working setup from being overwritten by accident.
+
 ### "Credentials missing" / "Credential file cannot be decrypted"
 Nothing is stored yet, or the key file does not match the encrypted file (restored one without the other). Run `credentials-set` again. In Docker the key is `secret.key` in your data folder; keep it with your backups' key, apart from the data.
 

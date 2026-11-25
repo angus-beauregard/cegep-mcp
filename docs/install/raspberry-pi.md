@@ -50,7 +50,7 @@ If you already stored it on your computer (`cegep-mcp credentials-set`), pipe it
 cegep-mcp credentials-export | ssh admin@<pi-address> 'cd ~/cegep-mcp && ./deploy/docker/cegep credentials-import'
 ```
 
-Or just run `credentials-set` on the Pi (`./deploy/docker/cegep credentials-set`). Then:
+(If a login is already stored there, the import refuses and changes nothing; add `--replace` to overwrite it.) Or just run `credentials-set` on the Pi (`./deploy/docker/cegep credentials-set`). Then:
 
 ```bash
 ssh admin@<pi-address> 'cd ~/cegep-mcp && ./deploy/docker/cegep login && ./deploy/docker/cegep scrape'
