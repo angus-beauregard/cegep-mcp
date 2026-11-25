@@ -1,0 +1,21 @@
+# The MCP server over HTTP, for assistants on other machines. Only needed if your assistant is not
+# on this machine (a local assistant starts its own copy over stdio).
+# Create ~/.config/cegep-mcp/server.env containing:  CEGEP_MCP_BEARER_TOKEN=<long random string>
+# and, to listen beyond this machine:               CEGEP_MCP_BIND=0.0.0.0
+# Beyond localhost the token is mandatory and the server refuses to start without it.
+[Unit]
+Description=cegep-mcp MCP server (HTTP)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/cegep-mcp/server.env
+ExecStart=%h/.local/bin/cegep-mcp serve --http --port 8765
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

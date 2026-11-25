@@ -1,0 +1,20 @@
+# Refreshes your Omnivox data every few hours. Install as a USER service (see docs/install/linux.md):
+#   mkdir -p ~/.config/systemd/user && cp deploy/systemd/*.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now cegep-mcp-scheduler
+#   loginctl enable-linger "$USER"      # keep it running when you are logged out and across reboots
+# If cegep-mcp is not in ~/.local/bin, change ExecStart (find it with: command -v cegep-mcp).
+[Unit]
+Description=cegep-mcp scheduler (reads your own Omnivox account)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/cegep-mcp schedule
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

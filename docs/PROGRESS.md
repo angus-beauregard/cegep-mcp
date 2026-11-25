@@ -220,7 +220,7 @@ check `cegep-mcp doctor` daily. Also not verified: other MCP clients (docs/CLIEN
   (item weights are nominal there; trust the portal's figure).
 - **Linux/Pi support:** encrypted-file credential store (Fernet; key in a separate file or a
   mounted secret), `credentials-export`/`-import` for moving the login without ever printing it,
-  LAN binding only with a bearer token, CasaOS compose bundle and installer (`deploy/casaos/`),
+  LAN binding only with a bearer token, Docker bundle and installer (`deploy/docker/`),
   scheduler runs one refresh 30 seconds after start, and `doctor` reports the 14-day trial
   (day count and clean-run rate against 95%). `push-to-pi.sh` does the whole install from the Mac.
 - **Sending (owner decision: allow, with human approval):** `send_draft` + dashboard Approve
@@ -232,7 +232,7 @@ check `cegep-mcp doctor` daily. Also not verified: other MCP clients (docs/CLIEN
   arrived in the inbox with the exact body and line break (owner-approved test).
 - **(Superseded below: the Pi deployment was completed using sudo.)** Pi deployment note: macOS Local Network privacy blocks this assistant's shell from
   reaching anything on the LAN (even the router), although the Pi works from the owner's phone.
-  The owner runs `sh deploy/casaos/push-to-pi.sh` from their own Terminal (or grants Local Network
+  The owner runs the Docker installer from their own Terminal (or grants Local Network
   access to the app running the assistant). The 14-day trial has therefore NOT started.
 
 ## Raspberry Pi deployment and 14-day trial — started 2026-11-25
@@ -241,7 +241,7 @@ Reached the Pi by running ssh through `sudo` (root is not subject to macOS Local
 privacy). The Pi is a Raspberry Pi (aarch64, Debian 13, 3.8 GB RAM, 15 GB disk with about 3 GB
 free) that also runs Home Assistant and a Matter server, which were left untouched.
 Because the disk is small the image is built on the Mac (headless Chromium shell only, 1.7 GB)
-and streamed to the Pi; `deploy/casaos/push-to-pi.sh` now does exactly that.
+and streamed to the Pi; the Raspberry Pi guide now documents exactly that.
 
 Running as three containers under /DATA/AppData/cegep-mcp: scheduler (refresh every 3 hours,
 quiet hours 01:30-05:00), MCP server on :8765 (bearer token required, 401 without it) and
@@ -255,7 +255,7 @@ recording a folder problem instead of failing the run. The next full refresh was
 state ok, 0 errors, completeness check verified, same data as the Mac (200 documents, 509 messages,
 38 outline items). Trial clock: first run 2026-11-25 01:20 UTC, so the earliest pass date is
 2026-12-09; it counts that first failure. Check any time:
-`ssh admin@192.168.18.61 'sudo docker exec cegep-mcp-scheduler-1 cegep-mcp doctor'`.
+`ssh <user>@<pi-address> 'sudo docker exec cegep-mcp-scheduler-1 cegep-mcp doctor'`.
 
 Verified over the network from the Mac: MCP server (35 tools, search and doctor answer, no-token
 request refused) and dashboard (token required). Not yet verified: Claude Desktop / other clients

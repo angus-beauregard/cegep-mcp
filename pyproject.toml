@@ -4,15 +4,31 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cegep-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Unofficial local-first read-only student MCP server"
 requires-python = ">=3.12"
 license = "MIT"
+readme = "README.md"
+keywords = ["mcp", "omnivox", "cegep", "student", "model-context-protocol"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+]
 authors = [{name = "Angus Beauregard"}]
 dependencies = ["fastmcp>=2.0,<4", "playwright>=1.49,<2", "keyring>=25,<26", "pyotp>=2.9,<3", "PyYAML>=6,<7", "beautifulsoup4>=4.12,<5", "pypdf>=5,<7", "pypdfium2>=4,<6", "python-docx>=1.1,<2", "python-pptx>=1,<2", "openpyxl>=3.1,<4", "apscheduler>=3.11,<4", "icalendar>=6,<8", "httpx>=0.28,<1", "typer>=0.15,<1", "python-dateutil>=2.9,<3", "Pillow>=11,<13", "cryptography>=43", "fonttools>=4.50", "uvicorn>=0.30", "starlette>=0.40"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2", "ruff>=0.9,<1", "mypy>=1.14,<2", "types-PyYAML", "types-python-dateutil", "fastapi>=0.115,<1", "pip-licenses", "detect-secrets"]
+
+[project.urls]
+Homepage = "https://github.com/angus-beauregard/cegep-mcp"
+Issues = "https://github.com/angus-beauregard/cegep-mcp/issues"
+Changelog = "https://github.com/angus-beauregard/cegep-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 cegep-mcp = "cegep_mcp.cli:app"

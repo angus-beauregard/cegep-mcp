@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import pyotp
@@ -11,7 +12,22 @@ from playwright.async_api import async_playwright
 from cegep_mcp.config import Config
 from cegep_mcp.secrets import credentials
 
-SELECTORS = yaml.safe_load((Path(__file__).parents[1] / "selectors/jac.yaml").read_text())
+DEFAULT_SELECTORS = Path(__file__).parents[1] / "selectors/jac.yaml"
+
+
+def load_selectors(path: Path | None = None) -> dict:
+    """The page selectors and text patterns: data, not code. Set CEGEP_MCP_SELECTORS to a file
+    to adapt to another college or language (see docs/ADAPTING.md). Missing sections are named."""
+    chosen = path or Path(os.environ.get("CEGEP_MCP_SELECTORS") or DEFAULT_SELECTORS)
+    data = yaml.safe_load(chosen.read_text()) or {}
+    required = set(yaml.safe_load(DEFAULT_SELECTORS.read_text()))
+    missing = sorted(required - set(data))
+    if missing:
+        raise RuntimeError(f"Selectors file {chosen} is missing sections: {', '.join(missing)}")
+    return data
+
+
+SELECTORS = load_selectors()
 
 
 async def authenticate(config: Config, *, headless: bool = True) -> dict:

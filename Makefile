@@ -4,11 +4,12 @@ PYTHON ?= .venv/bin/python
 install:
 	python3 -m venv .venv
 	$(PYTHON) -m pip install -e '.[dev]'
-	$(PYTHON) -m playwright install chromium
+	$(PYTHON) -m playwright install --with-deps --only-shell chromium
 verify:
 	$(PYTHON) -m ruff check src tests fake_omnivox scripts
 	$(PYTHON) -m ruff format --check src tests fake_omnivox scripts
 	$(PYTHON) -m mypy src
+	$(PYTHON) scripts/gen_docs.py --check
 	$(PYTHON) -m pytest -q
 	$(PYTHON) scripts/secret_scan.py
 

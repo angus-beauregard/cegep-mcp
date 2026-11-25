@@ -45,6 +45,7 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def list_courses(cursor: str | None = None) -> dict:
+        """List your current-semester courses: code, name, teacher and meeting times."""
         return listings("courses", cursor)
 
     @mcp.tool()
@@ -122,6 +123,7 @@ def create_server(config: Config) -> FastMCP:
         include_removed: bool = False,
         cursor: str | None = None,
     ) -> dict:
+        """Assignments with due dates, status and an instructions summary; filter by course, date range or status."""
         rows = index.list("evaluations", include_removed, course_id=course, status=status)
         rows = [
             {**row, "instructions": (row.get("instructions") or "")[:300]}
@@ -135,6 +137,7 @@ def create_server(config: Config) -> FastMCP:
     def get_schedule(
         from_date: str | None = None, to_date: str | None = None, cursor: str | None = None
     ) -> dict:
+        """Weekly class meetings (weekday and start time) read from the course cards."""
         rows = index.list("schedule_items")
         return envelope(
             [
@@ -155,6 +158,7 @@ def create_server(config: Config) -> FastMCP:
         include_removed: bool = False,
         cursor: str | None = None,
     ) -> dict:
+        """List documents without their text: title, category, date and page count; filter by course, category or date."""
         rows = index.list("documents", include_removed, course_id=course, category=category)
         rows = [
             {
@@ -184,10 +188,12 @@ def create_server(config: Config) -> FastMCP:
         k: int = 10,
         cursor: str | None = None,
     ) -> dict:
+        """Quick full-text search inside document pages only; prefer `search`, which covers every stream."""
         return envelope(index.search(query, course, category, k), cursor)
 
     @mcp.tool()
     def get_outline(doc_id: str, cursor: str | None = None) -> dict:
+        """Page or heading titles of one document, to decide which part to read."""
         rows = index.db.execute(
             "SELECT DISTINCT page,heading FROM document_chunks WHERE doc_id=? ORDER BY rowid",
             (doc_id,),
@@ -215,6 +221,7 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def get_original_link(doc_id: str) -> dict:
+        """Where to open the original: a file path for files, the real address for links and videos."""
         doc = index.get("documents", doc_id)
         if doc.get("external_url"):
             return envelope([{"id": doc_id, "kind": doc["kind"], "url": doc["external_url"]}])
@@ -231,6 +238,7 @@ def create_server(config: Config) -> FastMCP:
         limit: int = 20,
         cursor: str | None = None,
     ) -> dict:
+        """List MIO messages without their text, by folder or unread status."""
         rows = index.list("messages", folder=folder, unread=unread)
         return envelope(
             [{k: v for k, v in row.items() if k != "body"} for row in rows], cursor, limit=limit
@@ -238,21 +246,25 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def read_message(id: str, cursor: str | None = None) -> dict:
+        """Read one MIO message body, in chunks."""
         row = index.get("messages", id)
         return envelope(text_chunks(row.get("body", "")), cursor)
 
     @mcp.tool()
     def list_news(cursor: str | None = None) -> dict:
+        """List the latest college news items (titles only)."""
         return envelope(
             [{k: v for k, v in r.items() if k != "body"} for r in index.list("news_items")], cursor
         )
 
     @mcp.tool()
     def read_news(id: str, cursor: str | None = None) -> dict:
+        """Read one news item in full, in chunks."""
         return envelope(text_chunks(index.get("news_items", id).get("body", "")), cursor)
 
     @mcp.tool()
     def get_whats_new(cursor: str | None = None) -> dict:
+        """The home page's What's new counts: new messages, documents from teachers and the college, surveys, changed assignments."""
         return listings("whats_new_items", cursor)
 
     @mcp.tool()
@@ -389,6 +401,7 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def get_overview(cursor: str | None = None) -> dict:
+        """A compact starting point: courses, assignments due in the next 7 days, and the last refresh status."""
         today = datetime.now(UTC).date()
         upcoming = [
             r
@@ -445,6 +458,7 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def list_drafts(cursor: str | None = None) -> dict:
+        """List local drafts (not yet sent)."""
         return envelope(
             [
                 {
@@ -462,6 +476,7 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def delete_draft(id: str) -> dict:
+        """Delete a local draft."""
         index.delete_draft(id)
         return envelope([{"id": id, "deleted_locally": True}])
 
@@ -529,6 +544,7 @@ def create_server(config: Config) -> FastMCP:
 
     @mcp.tool()
     def list_staged_files(evaluation_id: str | None = None, cursor: str | None = None) -> dict:
+        """List assignment work files saved locally (never uploaded)."""
         rows = index.list("staged_files", evaluation_id=evaluation_id)
         keys = ("evaluation_id", "filename", "version", "size", "path", "saved_at", "uploaded")
         return envelope([{k: r[k] for k in keys} for r in rows], cursor)

@@ -74,3 +74,8 @@ verify.log
 *.sqlite3-*
 *.db
 .mypy_cache/
+
+# Docker deployment state (keys, tokens, data)
+deploy/docker/.env
+deploy/docker/.compose.env
+deploy/docker/state/

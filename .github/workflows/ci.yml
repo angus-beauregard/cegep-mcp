@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e '.[dev]'
+          .venv/bin/python -m playwright install --with-deps --only-shell chromium
+      - name: Verify (lint, types, docs, tests, secret scan)
+        run: make verify
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the service image for amd64 and arm64
+        run: docker buildx build --platform linux/amd64,linux/arm64 --target service .
+      - name: Run the full test suite inside the container
+        run: make docker-verify

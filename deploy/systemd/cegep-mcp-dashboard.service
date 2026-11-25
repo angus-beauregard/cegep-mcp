@@ -1,0 +1,19 @@
+# The local status page and settings. Prints its private link into the journal:
+#   journalctl --user -u cegep-mcp-dashboard | grep Dashboard:
+# To reach it from another machine add to server.env:
+#   CEGEP_MCP_BIND=0.0.0.0  and  CEGEP_MCP_DASHBOARD_HOSTS=<this machine's name or IP>
+[Unit]
+Description=cegep-mcp dashboard
+After=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-%h/.config/cegep-mcp/server.env
+ExecStart=%h/.local/bin/cegep-mcp dashboard --no-open-browser
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

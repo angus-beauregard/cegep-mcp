@@ -112,3 +112,38 @@ def test_serving_beyond_localhost_requires_a_bearer_token(monkeypatch, tmp_path)
     monkeypatch.delenv("CEGEP_MCP_BEARER_TOKEN", raising=False)
     result = CliRunner().invoke(app, ["serve", "--http", "--host", "0.0.0.0"])
     assert result.exit_code != 0 and "BEARER" in result.output.upper()
+
+
+def test_setup_adds_claude_desktop_without_touching_other_servers(tmp_path, monkeypatch):
+    import sys
+
+    from typer.testing import CliRunner
+
+    from cegep_mcp.cli import app
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CEGEP_MCP_HOME", str(tmp_path / "data"))
+    claude = tmp_path / "Library/Application Support/Claude/claude_desktop_config.json"
+    claude.parent.mkdir(parents=True)
+    claude.write_text('{"mcpServers": {"other": {"command": "x"}}, "theme": "dark"}')
+    result = CliRunner().invoke(app, ["setup"])
+    assert result.exit_code == 0, result.output
+    saved = __import__("json").loads(claude.read_text())
+    assert saved["theme"] == "dark" and saved["mcpServers"]["other"] == {"command": "x"}
+    entry = saved["mcpServers"]["cegep-mcp"]
+    assert entry["args"] == ["serve"] and entry["command"].endswith("cegep-mcp")
+    assert oct(claude.stat().st_mode & 0o777) == "0o600"
+
+
+def test_setup_refuses_politely_off_macos(monkeypatch, tmp_path):
+    import sys
+
+    from typer.testing import CliRunner
+
+    from cegep_mcp.cli import app
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("CEGEP_MCP_HOME", str(tmp_path))
+    result = CliRunner().invoke(app, ["setup"])
+    assert result.exit_code != 0 and "macOS-only" in result.output

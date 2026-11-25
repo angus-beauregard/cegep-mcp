@@ -66,3 +66,49 @@ def test_purge_removes_the_encrypted_file_and_key(tmp_path):
     result = CliRunner().invoke(app, ["purge"])
     assert result.exit_code == 0
     assert not tmp_path.exists()
+
+
+def test_authenticator_keys_are_normalised_and_bad_ones_get_a_helpful_message():
+    seed = pyotp.random_base32()
+    spaced = " ".join(seed[i : i + 4] for i in range(0, len(seed), 4)).lower()
+    assert secrets.normalize_seed(spaced) == seed
+    assert secrets.normalize_seed(f"otpauth://totp/x?secret={seed}&issuer=y") == seed
+    for bad in ("", "short", "not base32 !!!", "otpauth://totp/x?issuer=y"):
+        with pytest.raises(ValueError, match="authenticator key"):
+            secrets.normalize_seed(bad)
+
+
+def test_cli_shows_a_friendly_error_not_a_traceback_for_a_bad_key():
+    result = CliRunner().invoke(
+        app, ["credentials-import"], input='{"username":"1","password":"2","totp_secret":"nope"}'
+    )
+    assert result.exit_code != 0 and "Traceback" not in result.output
+    assert "authenticator key" in result.output
+
+
+@pytest.mark.asyncio
+async def test_scheduler_waits_quietly_until_setup_is_finished(tmp_path, monkeypatch):
+    from cegep_mcp.config import Config
+    from cegep_mcp.jobs import scheduler
+
+    calls = []
+
+    async def spy(config, scope):
+        calls.append(scope)
+
+    monkeypatch.setattr(scheduler, "run_scrape", spy)
+    monkeypatch.setattr(
+        scheduler,
+        "datetime",
+        type(
+            "D",
+            (),
+            {"now": staticmethod(lambda tz: __import__("datetime").datetime(2026, 1, 1, 12, 0))},
+        ),
+    )
+    config = Config(root=tmp_path)
+    await scheduler.scheduled_scrape(config)
+    assert calls == []  # no login stored yet, no session
+    secrets.store_credentials(VALUES)
+    await scheduler.scheduled_scrape(config)
+    assert calls == ["all"]

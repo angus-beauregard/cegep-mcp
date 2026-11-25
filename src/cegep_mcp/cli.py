@@ -12,17 +12,41 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
 
+def _version(show: bool) -> None:
+    if show:
+        from importlib.metadata import version
+
+        typer.echo(version("cegep-mcp"))
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: bool = typer.Option(
+        False, "--version", help="Show the version and exit.", callback=_version, is_eager=True
+    ),
+):
+    """Unofficial, local-first MCP server for your own Omnivox student account."""
+
+
 @app.command()
 def setup():
-    """Prepare private local storage and connect this server to Claude Desktop."""
+    """Prepare private local storage and connect this server to Claude Desktop (macOS)."""
     import json
     import shutil
+    import sys
     from pathlib import Path
 
+    if sys.platform != "darwin":
+        raise typer.BadParameter(
+            "Automatic Claude Desktop setup is macOS-only. See docs/CONNECTING.md for the "
+            "configuration to add by hand."
+        )
     config = Config.load()
-    executable = shutil.which("cegep-mcp")
+    beside = Path(sys.executable).with_name("cegep-mcp")  # the command next to this Python
+    executable = str(beside) if beside.exists() else shutil.which("cegep-mcp")
     if not executable:
-        raise typer.BadParameter("Install the cegep-mcp command first (see README quick setup).")
+        raise typer.BadParameter("Could not find the cegep-mcp command; see docs/install/macos.md.")
     claude_config = Path.home() / "Library/Application Support/Claude/claude_desktop_config.json"
     claude_config.parent.mkdir(parents=True, exist_ok=True)
     if claude_config.exists():
@@ -50,12 +74,27 @@ def setup():
 
 
 @app.command("install-browser")
-def install_browser():
-    """Download the private Chromium used for refreshes (about 100 MB, once)."""
+def install_browser(
+    with_deps: bool = typer.Option(
+        False, help="Also install the system libraries Chromium needs (Linux; needs root)."
+    ),
+):
+    """Download the private headless Chromium used for refreshes (about 100 MB, once)."""
     import subprocess
     import sys
+    from ctypes.util import find_library
 
-    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True)
+    if sys.platform.startswith("linux") and find_library("atomic") is None:
+        typer.echo(
+            "Missing system library libatomic (needed by the browser installer).\n"
+            "Install it first, e.g. on Debian/Ubuntu/Raspberry Pi OS:  sudo apt install libatomic1",
+            err=True,
+        )
+        raise typer.Exit(1)
+    command = [sys.executable, "-m", "playwright", "install", "--only-shell", "chromium"]
+    if with_deps:
+        command.insert(4, "--with-deps")
+    subprocess.run(command, check=True)
 
 
 @app.command()
@@ -151,11 +190,10 @@ def credentials_set():
     username = typer.prompt("Student number")
     password = getpass.getpass("Password: ")
     seed = getpass.getpass("Authenticator setup key (the long text, or an otpauth:// link): ")
-    if seed.startswith("otpauth://"):
-        from urllib.parse import parse_qs, urlparse
-
-        seed = parse_qs(urlparse(seed).query).get("secret", [""])[0]
-    store_credentials({"username": username, "password": password, "totp_secret": seed})
+    try:
+        store_credentials({"username": username, "password": password, "totp_secret": seed})
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from None
     typer.echo(f"Stored ({store().name} backend). Run `cegep-mcp login` next.")
 
 
@@ -178,8 +216,11 @@ def credentials_import():
 
     from cegep_mcp.secrets import FIELDS, store, store_credentials
 
-    values = json.loads(sys.stdin.read())
-    store_credentials({name: values.get(name, "") for name in FIELDS})
+    try:
+        values = json.loads(sys.stdin.read())
+        store_credentials({name: values.get(name, "") for name in FIELDS})
+    except (ValueError, AttributeError) as error:
+        raise typer.BadParameter(str(error)) from None
     typer.echo(f"Stored ({store().name} backend).")
 
 
@@ -298,7 +339,13 @@ def purge():
 
     config = Config.load()
     store().delete_all()
-    shutil.rmtree(config.root)
+    # Empty the folder, then remove it if we can: a Docker volume's mount point cannot be removed.
+    for child in config.root.iterdir():
+        shutil.rmtree(child) if child.is_dir() and not child.is_symlink() else child.unlink()
+    try:
+        config.root.rmdir()
+    except OSError:
+        pass
     typer.echo("Local application data and stored credentials removed.")
 
 

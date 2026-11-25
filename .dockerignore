@@ -11,3 +11,5 @@ login.*
 raw
 session
 screenshots
+deploy/docker/state
+deploy/docker/.compose.env

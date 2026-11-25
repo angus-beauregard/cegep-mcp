@@ -101,10 +101,28 @@ def store():
     return FileStore()
 
 
+def normalize_seed(raw: str) -> str:
+    """Accept a bare key, one with spaces/dashes, or an otpauth:// link; reject anything else
+    with a message a person can act on (never echoing the value)."""
+    seed = raw.strip()
+    if seed.lower().startswith("otpauth://"):
+        seed = parse_qs(urlparse(seed).query).get("secret", [""])[0]
+    seed = re.sub(r"[\s-]", "", seed).upper()
+    try:
+        pyotp.TOTP(seed).now()  # validates without showing a code
+    except Exception:
+        raise ValueError(
+            "That authenticator key is not valid. It is the long setup key (letters A-Z and "
+            "digits 2-7, at least 16 characters) shown when you enrolled the authenticator, or "
+            "the otpauth:// link behind its QR code."
+        ) from None
+    return seed
+
+
 def store_credentials(values: dict[str, str]) -> None:
     if not all(values.get(name) for name in FIELDS):
         raise ValueError("Missing credential field")
-    pyotp.TOTP(values["totp_secret"]).now()  # validate the authenticator key without showing a code
+    values = dict(values, totp_secret=normalize_seed(values["totp_secret"]))
     backend = store()
     backend.set_all({name: values[name] for name in FIELDS})
     if not all(backend.get(name) == values[name] for name in FIELDS):
@@ -141,3 +159,12 @@ def credentials() -> dict[str, str]:
     if not all(result.values()):
         raise RuntimeError("Credentials missing from the secret store")
     return {name: value for name, value in result.items() if value is not None}
+
+
+def has_credentials() -> bool:
+    """True when a login is stored (without reading its value into the caller)."""
+    try:
+        credentials()
+        return True
+    except Exception:
+        return False

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run any cegep-mcp command inside the running containers:  ./deploy/docker/cegep doctor
+set -eu
+DIR="$(cd "$(dirname "$0")" && pwd)"
+D=docker; docker info >/dev/null 2>&1 || D="sudo docker"
+FLAGS=""; [ -t 0 ] || FLAGS="-T"   # no terminal (piped input): do not ask for one
+exec $D compose --env-file "$DIR/.compose.env" -f "$DIR/docker-compose.yml" exec $FLAGS scheduler cegep-mcp "$@"
