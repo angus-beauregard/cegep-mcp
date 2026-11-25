@@ -12,7 +12,7 @@ CMD ["serve"]
 FROM service AS scraper
 USER root
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
-RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 tesseract-ocr && playwright install --with-deps chromium && chmod -R a+rX /opt/browsers
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 tesseract-ocr && playwright install --with-deps --only-shell chromium && chmod -R a+rX /opt/browsers
 USER student
 
 FROM scraper AS test
