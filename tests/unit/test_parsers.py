@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from cegep_mcp.scraper import parsers
 from cegep_mcp.scraper.login import SELECTORS
 from cegep_mcp.scraper.parsers import portal_counts
@@ -45,3 +47,25 @@ def test_schedule_from_card_description():
     assert parsers.schedule_from("Group 00001 — Example Teacher", "c", "x") == []
     assert parsers.teacher_from("Lect. 00018 - Mon 13:30, Ada Lovelace") == "Ada Lovelace"
     assert parsers.schedule_from("Lun 8:00, mar 10:30", "c", "x")[1]["weekday"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_half_rendered_message_list_is_waited_out_not_misread(tmp_path, monkeypatch):
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.engine import Scraper
+
+    row = '<tr class="norm" id="tr{n}"><td><div data-message="m{n}"></div></td><td class="lsTdTitle"><em>S</em></td></tr>'
+    full = '<table id="lstMIO">' + "".join(row.format(n=n) for n in (1, 2)) + "</table>"
+    half = '<table id="lstMIO">' + row.format(n=1) + '<tr class="norm" id="tr2"><td>still loading'
+    reads = iter([half, half, full, full, full])
+
+    class Frame:
+        async def content(self):
+            return next(reads)
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr("cegep_mcp.scraper.engine.asyncio.sleep", no_sleep)
+    rows = await Scraper(Config(root=tmp_path)).settled_rows(Frame())
+    assert [r["id"] for r in rows] == ["m1", "m2"]

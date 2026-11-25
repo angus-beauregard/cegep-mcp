@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sys
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -82,10 +83,13 @@ def report(config: Config) -> dict:
     lines.append(
         f"Next scheduled refresh: {nxt or 'after the first refresh'} (every {config.interval_hours} h)."
     )
-    lines.append(
-        "Schedule installed: "
-        + ("yes" if PLIST.exists() else "no (run `cegep-mcp schedule-install`).")
-    )
+    if sys.platform == "darwin":
+        lines.append(
+            "Schedule installed: "
+            + ("yes" if PLIST.exists() else "no (run `cegep-mcp schedule-install`).")
+        )
+    else:
+        lines.append("Schedule: run by the scheduler service (`cegep-mcp schedule`).")
     if health.get("scraper_broken"):
         lines.append("Scraper: BROKEN after 3 failed runs in a row; scheduled runs are paused.")
     else:

@@ -503,10 +503,10 @@ class Scraper:
         for folder, name in self.FOLDERS.items():
             try:
                 await self.read_mio_folder(context, page, frame, base, folder, name, budget)
-            except parsers.LayoutChanged:
-                raise
             except Exception as error:
-                self.errors.append({"page": f"mio_{name}", "error": type(error).__name__})
+                # A problem in one folder is recorded, and the other folders still run.
+                detail = f": {error}" if isinstance(error, parsers.LayoutChanged) else ""
+                self.errors.append({"page": f"mio_{name}", "error": type(error).__name__ + detail})
 
     async def _open_folder(self, page, frame, base: str, folder: str) -> None:
         if folder == "SEARCH_FOLDER_MioRecu":
@@ -533,16 +533,15 @@ class Scraper:
             raise parsers.LayoutChanged("MIO list frame missing")
         await self._open_folder(page, frame, frame.url, folder)
         await frame.locator("#lstMIO").wait_for(state="attached")
-        return parsers.mio_rows(await frame.content(), SELECTORS["mio"])
+        return await self.settled_rows(frame)
 
     async def read_mio_folder(self, context, page, frame, base, folder, name, budget):
-        selectors = SELECTORS["mio"]
         await self._open_folder(page, frame, base, folder)
         await frame.locator("#lstMIO").wait_for(state="attached")
         seen: dict[str, dict] = {}
         complete = False
         for number in range(self.config.mio_max_pages):
-            rows = parsers.mio_rows(await frame.content(), selectors)
+            rows = await self.settled_rows(frame)
             fresh = [r for r in rows if r["id"] not in seen]
             if not fresh:
                 complete = True
@@ -576,6 +575,26 @@ class Scraper:
             self.reconcile("messages", keys, {"folder": name}, allow_empty=True)
         else:
             self.errors.append({"page": f"mio_{name}", "error": "page_limit_reached"})
+
+    async def settled_rows(self, frame, attempts: int = 12) -> list[dict]:
+        """Parse the list only once it has stopped changing: a slow machine can otherwise read a
+        page that is still rendering and see half a row."""
+        selectors = SELECTORS["mio"]
+        previous: list[dict] | None = None
+        for _ in range(attempts):
+            try:
+                rows = parsers.mio_rows(await frame.content(), selectors)
+            except parsers.LayoutChanged:
+                rows = None
+            if (
+                rows is not None
+                and previous is not None
+                and [r["id"] for r in rows] == [r["id"] for r in previous]
+            ):
+                return rows
+            previous = rows
+            await asyncio.sleep(0.8)
+        return parsers.mio_rows(await frame.content(), selectors)  # last read decides (may raise)
 
     async def wait_for_new_page(self, frame, previous_first_id, timeout=30.0):
         """The pager reloads the list in place; wait until its first message changes."""
