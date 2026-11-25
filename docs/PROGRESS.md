@@ -212,3 +212,25 @@ Done and verified:
 NOT done, and not claimed: the 14-day reliability trial (95%+ scrape success on the schedule).
 Start it with `cegep-mcp schedule-install` and the printed `launchctl bootstrap` command, then
 check `cegep-mcp doctor` daily. Also not verified: other MCP clients (docs/CLIENTS.md).
+
+## Post-M8 additions — 2026-11-24
+
+- **Grades:** `get_course_grade` returns the portal's own current grade, the share of the course
+  already graded, class average/median, and tags courses that drop their lowest results
+  (item weights are nominal there; trust the portal's figure).
+- **Linux/Pi support:** encrypted-file credential store (Fernet; key in a separate file or a
+  mounted secret), `credentials-export`/`-import` for moving the login without ever printing it,
+  LAN binding only with a bearer token, CasaOS compose bundle and installer (`deploy/casaos/`),
+  scheduler runs one refresh 30 seconds after start, and `doctor` reports the 14-day trial
+  (day count and clean-run rate against 95%). `push-to-pi.sh` does the whole install from the Mac.
+- **Sending (owner decision: allow, with human approval):** `send_draft` + dashboard Approve
+  fallback; approval bound to the exact text, 15-minute expiry, single use, recipient allow-list
+  (teachers, past correspondents, the student), 5/day and 1/minute, never auto-retried, guard
+  armed per message with the final Send blocked until the form is verified. Verified on the fake
+  portal (95+ tests) and live: the recipient picker selected the student, the form was filled in a
+  dry run, and ONE real test message addressed to the student was sent, confirmed in Sent, and
+  arrived in the inbox with the exact body and line break (owner-approved test).
+- **Pi deployment NOT completed:** macOS Local Network privacy blocks this assistant's shell from
+  reaching anything on the LAN (even the router), although the Pi works from the owner's phone.
+  The owner runs `sh deploy/casaos/push-to-pi.sh` from their own Terminal (or grants Local Network
+  access to the app running the assistant). The 14-day trial has therefore NOT started.

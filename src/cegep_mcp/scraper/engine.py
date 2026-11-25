@@ -508,16 +508,36 @@ class Scraper:
             except Exception as error:
                 self.errors.append({"page": f"mio_{name}", "error": type(error).__name__})
 
+    async def _open_folder(self, page, frame, base: str, folder: str) -> None:
+        if folder == "SEARCH_FOLDER_MioRecu":
+            return
+        async with page.expect_event(
+            "framenavigated", predicate=lambda f: f == frame, timeout=20000
+        ):
+            await frame.evaluate(
+                "(u) => { setTimeout(() => { window.location.href = u }, 0) }",
+                self._folder_url(base, folder),
+            )
+
+    async def first_page(self, page, mio_url: str, folder: str) -> list[dict]:
+        """The first page of one MIO folder, read-only (used to confirm a sent message)."""
+        await self.visit(page, mio_url)
+        await (
+            page.frame_locator('[name="frMilieu"]')
+            .frame_locator('[name="FrListeHaut"]')
+            .locator("#lstMIO")
+            .wait_for(state="attached")
+        )
+        frame = page.frame(name="FrListeHaut")
+        if frame is None:
+            raise parsers.LayoutChanged("MIO list frame missing")
+        await self._open_folder(page, frame, frame.url, folder)
+        await frame.locator("#lstMIO").wait_for(state="attached")
+        return parsers.mio_rows(await frame.content(), SELECTORS["mio"])
+
     async def read_mio_folder(self, context, page, frame, base, folder, name, budget):
         selectors = SELECTORS["mio"]
-        if folder != "SEARCH_FOLDER_MioRecu":
-            async with page.expect_event(
-                "framenavigated", predicate=lambda f: f == frame, timeout=20000
-            ):
-                await frame.evaluate(
-                    "(u) => { setTimeout(() => { window.location.href = u }, 0) }",
-                    self._folder_url(base, folder),
-                )
+        await self._open_folder(page, frame, base, folder)
         await frame.locator("#lstMIO").wait_for(state="attached")
         seen: dict[str, dict] = {}
         complete = False

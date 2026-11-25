@@ -25,8 +25,9 @@ async def test_tools_and_local_draft_lifecycle(tmp_path):
     async with Client(create_server(config)) as client:
         tools = await client.list_tools()
         names = {tool.name for tool in tools}
-        assert len(names) == 34
-        assert not any(word in name for name in names for word in ("send", "submit", "upload"))
+        assert len(names) == 35
+        assert not any(word in name for name in names for word in ("submit", "upload"))
+        assert {n for n in names if "send" in n} == {"send_draft"}  # the one gated tool
         for name in [
             "list_courses",
             "get_grades",

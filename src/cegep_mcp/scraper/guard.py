@@ -9,6 +9,33 @@ NEWS_PART = "00000000-0000-0000-0003-000000000007"
 WHATS_NEW_PART = "00000000-0000-0000-0003-000000000008"
 
 
+COMPOSER = "/webapplication/module.mioe/commun/composer/"
+PICKER = "/webapplication/commun.selectionindividu/"
+SEND_GET = frozenset(
+    {
+        COMPOSER + "nouveaumessage.ashx",
+        COMPOSER + "nouveaumessage2.aspx",
+        COMPOSER + "sauvegardebrouillon.aspx",
+        "/webapplication/authentification/acces/omnivox/commun.selectionindividu",
+        PICKER + "login.aspx",
+        PICKER + "prive/",
+        PICKER + "prive/selectionindividu.asmx/js",
+    }
+)
+SEND_JSON_POST = frozenset(
+    PICKER + "prive/selectionindividu.asmx/" + name
+    for name in (
+        "getlisteitemsselectionnes",
+        "lancerrecherche",
+        "ajouteritemselectionne",
+        "sauvegarder",
+    )
+)
+COMPOSER_FORM = COMPOSER + "nouveaumessage2.aspx"
+PREPARE_TARGET = "ctl00$cntFormulaire$btnHiddenPostback"
+SEND_TARGET = "ctl00$cntFormulaire$btnSend"
+
+
 class ReadOnlyGuard:
     def __init__(self, hosts: set[str], max_requests: int = 300, local_origin: str | None = None):
         self.hosts = hosts
@@ -20,6 +47,8 @@ class ReadOnlyGuard:
         self.requests = 0
         self.approved: set[str] = set()
         self.blocked = 0
+        self.send_armed = False
+        self.final_sends_left = 0
         self._fetching = asyncio.Semaphore(2)
 
     def allowed_origin(self, url: str) -> bool:
@@ -79,10 +108,45 @@ class ReadOnlyGuard:
             and form.get("ctl00$cntFormulaire$hidIDDeleteID", [""]) == [""]
         )
 
+    def arm_send(self) -> None:
+        """Allow the compose-and-pick-recipient requests for ONE approved message. The final
+        Send postback stays blocked until allow_final_send() is called, and only works once."""
+        self.send_armed, self.final_sends_left = True, 0
+
+    def allow_final_send(self) -> None:
+        self.final_sends_left = 1
+
+    def disarm_send(self) -> None:
+        self.send_armed, self.final_sends_left = False, 0
+
+    def _send_permits(self, url: str, method: str, post_data: str | None) -> bool:
+        path = urlsplit(url).path.lower()
+        if not self.allowed_origin(url):
+            return False
+        if method == "GET":
+            return path in SEND_GET
+        if method != "POST":
+            return False
+        if path in SEND_JSON_POST:
+            return True
+        if path == COMPOSER_FORM:
+            target = parse_qs(post_data or "", keep_blank_values=True).get("__EVENTTARGET", [""])[0]
+            if target == PREPARE_TARGET:
+                return True
+            return target == SEND_TARGET and self.final_sends_left > 0
+        return False
+
     def permits(
         self, url: str, method: str, resource_type: str, post_data: str | None = None
     ) -> bool:
         u = urlsplit(url)
+        if self.send_armed and (
+            self._send_permits(url, method, post_data)
+            or resource_type in ("image", "stylesheet", "font", "script")
+            and self.allowed_origin(url)
+            and self._static_ok(u.path)
+        ):
+            return True
         if method == "POST":
             return self.pagination_post(url, post_data)
         if not self.allowed_origin(url) or method != "GET":
@@ -152,6 +216,26 @@ class ReadOnlyGuard:
             return parse_qs(u.query).get("IdService") == ["CVIE"]
         return False
 
+    @staticmethod
+    def _static_ok(path: str) -> bool:
+        return path.lower().endswith(
+            (
+                ".js",
+                ".css",
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".gif",
+                ".svg",
+                ".ico",
+                ".woff",
+                ".woff2",
+                ".ttf",
+                ".webp",
+                ".axd",
+            )
+        )
+
     async def route(self, route) -> None:
         request = route.request
         if not self.permits(request.url, request.method, request.resource_type, request.post_data):
@@ -167,6 +251,12 @@ class ReadOnlyGuard:
             self.blocked_paths.add(path)
             await route.abort()
             return
+        if (
+            self.send_armed
+            and request.method == "POST"
+            and SEND_TARGET in (request.post_data or "").replace("%24", "$")
+        ):
+            self.final_sends_left = 0  # the one allowed Send is spent as it goes out
         if request.resource_type not in ("image", "stylesheet", "font", "script"):
             self.requests += 1
             if self.requests > self.max_requests:

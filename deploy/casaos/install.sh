@@ -5,6 +5,7 @@ HOSTNAME_OR_IP="${1:-$(hostname -I | awk '{print $1}')}"
 BASE=/DATA/AppData/cegep-mcp
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
+D=docker; docker info >/dev/null 2>&1 || D="sudo docker"
 command -v docker >/dev/null || { echo "Docker is required (CasaOS installs it)."; exit 1; }
 mkdir -p "$BASE/data"
 
@@ -19,13 +20,13 @@ if [ ! -f "$BASE/.env" ]; then
   } > "$BASE/.env")
 fi
 
-docker compose -f "$DIR/docker-compose.yml" build
+$D compose -f "$DIR/docker-compose.yml" build
 # The container runs as uid 10001: give it the data folder and the key, and nobody else.
-docker run --rm --user root --entrypoint sh -v "$BASE:/b" cegep-mcp:local -c \
+$D run --rm --user root --entrypoint sh -v "$BASE:/b" cegep-mcp:local -c \
   'chown -R 10001:10001 /b/data /b/secret.key && chmod 700 /b/data && chmod 400 /b/secret.key'
-docker compose -f "$DIR/docker-compose.yml" up -d
+$D compose -f "$DIR/docker-compose.yml" up -d
 echo
 echo "Installed. Next, from your computer (replace <this machine>):"
-echo "  cegep-mcp credentials-export | ssh admin@$HOSTNAME_OR_IP 'docker exec -i cegep-mcp-scheduler-1 cegep-mcp credentials-import'"
-echo "  ssh admin@$HOSTNAME_OR_IP 'docker exec cegep-mcp-scheduler-1 cegep-mcp login'"
+echo "  cegep-mcp credentials-export | ssh admin@$HOSTNAME_OR_IP '$D exec -i cegep-mcp-scheduler-1 cegep-mcp credentials-import'"
+echo "  ssh admin@$HOSTNAME_OR_IP '$D exec cegep-mcp-scheduler-1 cegep-mcp login'"
 echo "MCP endpoint: http://$HOSTNAME_OR_IP:8765/mcp   (bearer token in $BASE/.env)"

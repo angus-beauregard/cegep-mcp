@@ -26,6 +26,13 @@ What has been verified, and what still needs the owner's own clients.
 - A free Claude account (one custom connector limit) and ChatGPT: remote-client support is
   deferred together with cloud hosting; the server binds to localhost only.
 
+## Confirmation prompts (sending)
+
+`send_draft` asks the human through MCP elicitation (a confirmation dialog the model cannot
+answer). Tested with the library's own client handler. Whether Claude Desktop and other clients
+show the dialog is not yet confirmed; when a client has none, the server falls back to the
+dashboard Approve button, so a send is never possible without the person.
+
 ## Tips
 
 - Prefer `search` first, then `get_item`, then `read_document` / `read_message` for the part you

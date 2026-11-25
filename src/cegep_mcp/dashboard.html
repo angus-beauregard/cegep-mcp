@@ -21,12 +21,14 @@ button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid var
 button.secondary { background:transparent; color:var(--accent); }
 ul { margin:6px 0; padding-left:18px; } table { border-collapse:collapse; width:100%; } td,th { text-align:left; padding:3px 8px 3px 0; font-size:13px; border-bottom:1px solid var(--line); }
 #msg { min-height:1.4em; }
+pre { white-space:pre-wrap; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px; }
 </style>
 </head>
 <body>
 <main>
   <h1>cegep-mcp</h1>
-  <div class="mute">Local only. Read-only in Omnivox. This page never shows credentials, messages or grades.</div>
+  <div class="mute">Local only. This page never shows credentials or received messages or grades. It can show an outgoing draft waiting for your approval.</div>
+  <section class="card" id="sends" hidden></section>
   <section class="card" id="health"></section>
   <section class="card" id="recon"></section>
   <section class="card"><h2>Data held</h2><div class="grid" id="counts"></div></section>
@@ -43,6 +45,13 @@ async function load() {
   const r = await fetch("/api/status");
   if (!r.ok) { document.body.textContent = "Open the link printed by `cegep-mcp dashboard`."; return; }
   const s = await r.json();
+  const box = $("sends");
+  box.hidden = !s.pending_sends.length;
+  box.innerHTML = s.pending_sends.length ? "<h2>Waiting for your approval</h2>" + s.pending_sends.map((m) => `<div class="draft">
+      <div><b>To:</b> ${text(m.to)}<br><b>Subject:</b> ${text(m.subject)}</div>
+      <pre>${text(m.body)}</pre>
+      <button data-id="${text(m.draft_id)}" data-fp="${text(m.fingerprint)}" data-d="approve">Approve and allow sending</button>
+      <button class="secondary" data-id="${text(m.draft_id)}" data-fp="${text(m.fingerprint)}" data-d="deny">Deny</button></div>`).join("") : "";
   const state = s.scrape.state;
   const cls = state === "ok" ? "ok" : (state === "running" ? "warn" : "bad");
   $("health").innerHTML = `<h2>Health</h2><span class="pill ${cls}">${text(state || "never run")}</span>
@@ -75,6 +84,13 @@ async function load() {
     <li class="${c.session_saved ? "ok" : "bad"}">Signed-in session ${c.session_saved ? "" : "- run <code>cegep-mcp login</code>"}</li>
     <li class="${c.has_scraped ? "ok" : "warn"}">First refresh ${c.has_scraped ? "done" : "- press Refresh now"}</li></ul>`;
 }
+$("sends").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-d]"); if (!b) return;
+  const r = await fetch("/api/send-decision", { method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ draft_id: b.dataset.id, fingerprint: b.dataset.fp, decision: b.dataset.d }) });
+  $("msg").textContent = r.ok ? (b.dataset.d === "approve" ? "Approved. Tell Claude to send it." : "Denied.") : (await r.json()).error;
+  load();
+});
 $("settings").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = {};

@@ -80,8 +80,34 @@ def snapshot(config: Config) -> dict:
             "has_scraped": bool(scrape.get("last_scrape")),
         },
         "settings": settings.describe(config),
+        "pending_sends": pending_sends(index),
         "last_changes": index.changes_after(max(0, _last_seq(index) - 8))[-8:],
     }
+
+
+def pending_sends(index: SQLiteIndex) -> list[dict]:
+    """Drafts waiting for the student's Approve/Deny, with the exact text that would be sent."""
+    from cegep_mcp import sending
+
+    waiting = []
+    for approval in index.list("send_approvals", state="pending"):
+        try:
+            draft = index.get("drafts", approval["draft_id"])
+        except ValueError:
+            continue
+        if sending.fingerprint(draft) != approval["fingerprint"]:
+            continue  # edited since: the old request is void
+        waiting.append(
+            {
+                "draft_id": approval["draft_id"],
+                "fingerprint": approval["fingerprint"],
+                "to": draft["to"],
+                "subject": draft["subject"],
+                "body": draft["body"][:5000],
+                "requested_at": approval["requested_at"],
+            }
+        )
+    return waiting
 
 
 def _last_seq(index: SQLiteIndex) -> int:
@@ -134,6 +160,26 @@ def create_dashboard(
             return JSONResponse({"error": str(error)}, status_code=400)
         return JSONResponse({"saved": sorted(saved)})
 
+    async def decide_send(request: Request) -> Response:
+        denied = guard(request)
+        if denied:
+            return denied
+        from cegep_mcp import sending
+
+        try:
+            body = await request.json()
+            index = SQLiteIndex(config.root / "index.sqlite3")
+            state = sending.decide(
+                index,
+                str(body["draft_id"]),
+                str(body["fingerprint"]),
+                body["decision"] == "approve",
+                "dashboard",
+            )
+        except (ValueError, KeyError, TypeError, sending.SendRefused) as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        return JSONResponse({"state": state})
+
     async def refresh(request: Request) -> Response:
         denied = guard(request)
         if denied:
@@ -153,5 +199,6 @@ def create_dashboard(
             Route("/api/status", status),
             Route("/api/settings", save_settings, methods=["POST"]),
             Route("/api/refresh", refresh, methods=["POST"]),
+            Route("/api/send-decision", decide_send, methods=["POST"]),
         ]
     )

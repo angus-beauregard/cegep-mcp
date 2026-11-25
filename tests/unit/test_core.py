@@ -126,3 +126,61 @@ async def test_scrape_refuses_to_run_on_a_full_disk(tmp_path):
 
     config = Config(root=tmp_path, min_free_bytes=10**15)
     assert (await run_scrape(config))["state"] == "low_disk"
+
+
+COMPOSE = "https://c.omnivox.ca/WebApplication/Module.MIOE/Commun/Composer/NouveauMessage2.aspx"
+PICKER = (
+    "https://c.omnivox.ca/WebApplication/Commun.SelectionIndividu/Prive/SelectionIndividu.asmx/"
+)
+PREPARE = "__EVENTTARGET=ctl00%24cntFormulaire%24btnHiddenPostback&x=1"
+SEND = "__EVENTTARGET=ctl00%24cntFormulaire%24btnSend&x=1"
+
+
+def test_compose_requests_are_blocked_unless_armed_and_send_needs_its_own_permission():
+    guard = ReadOnlyGuard({"c.omnivox.ca"})
+    for method, url, body in [
+        ("GET", COMPOSE, None),
+        ("POST", COMPOSE, PREPARE),
+        ("POST", COMPOSE, SEND),
+        ("POST", PICKER + "LancerRecherche", "{}"),
+    ]:
+        assert not guard.permits(url, method, "document", body)
+    guard.arm_send()
+    assert guard.permits(COMPOSE, "GET", "document")
+    assert guard.permits(COMPOSE, "POST", "document", PREPARE)
+    assert guard.permits(PICKER + "LancerRecherche", "POST", "xhr", "{}")
+    assert not guard.permits(COMPOSE, "POST", "document", SEND)  # Send is a separate step
+    assert not guard.permits(PICKER + "DeleteEverything", "POST", "xhr", "{}")
+    assert not guard.permits(
+        COMPOSE.replace("NouveauMessage2", "Supprimer"), "POST", "document", SEND
+    )
+    assert not guard.permits(
+        "https://evil.test/x/NouveauMessage2.aspx", "POST", "document", PREPARE
+    )
+    guard.allow_final_send()
+    assert guard.permits(COMPOSE, "POST", "document", SEND)
+    guard.disarm_send()
+    assert not guard.permits(COMPOSE, "POST", "document", SEND)
+    assert not guard.permits(COMPOSE, "GET", "document")
+
+
+@pytest.mark.asyncio
+async def test_the_single_send_is_spent_when_it_goes_out():
+    from unittest.mock import AsyncMock, MagicMock
+
+    guard = ReadOnlyGuard({"c.omnivox.ca"})
+    guard.arm_send()
+    guard.allow_final_send()
+    route = MagicMock()
+    route.request.url, route.request.method = COMPOSE, "POST"
+    route.request.resource_type, route.request.post_data = "document", SEND
+    route.fetch = AsyncMock(return_value=MagicMock(status=200))
+    route.fulfill, route.abort = AsyncMock(), AsyncMock()
+    await guard.route(route)
+    route.fulfill.assert_awaited_once()
+    assert guard.final_sends_left == 0
+    second = MagicMock(**{"request.url": COMPOSE, "request.method": "POST"})
+    second.request.resource_type, second.request.post_data = "document", SEND
+    second.abort = AsyncMock()
+    await guard.route(second)
+    second.abort.assert_awaited_once()  # a second Send is refused

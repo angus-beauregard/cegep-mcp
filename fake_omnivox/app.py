@@ -216,6 +216,9 @@ def class_calendar(mois: int = 11):
 
 
 MIO = "/WebApplication/Module.MIOE"
+SUBJECTS: dict[str, str] = {}
+SENT_MESSAGES: list[dict] = []
+PEOPLE = ["Teacher, Example", "Lovelace, Ada", "Teacher, Another"]
 MESSAGES = {
     "inbox": [f"11111111-0000-0000-0000-00000000000{n}" for n in range(1, 6)],
     "sent": ["22222222-0000-0000-0000-000000000001", "11111111-0000-0000-0000-000000000002"],
@@ -251,7 +254,7 @@ def _mio_page(folder: str, page_number: int) -> str:
     rows = "".join(
         f'<tr class="norm{" newmsg" if n == 0 else ""}" data-ismioenvoi="{int(folder == "sent")}" id="tr{n + 1}">'
         f'<td><div data-message="{m}"></div></td><td class="name"><span class="msgUser">Teacher {n}</span></td>'
-        f'<td class="lsTdTitle"><div><em>Subject {m[-1]}</em> preview</div></td>'
+        f'<td class="lsTdTitle"><div><em>{SUBJECTS.get(m, "Subject " + m[-1])}</em> preview</div></td>'
         f'<td class="fileSize">{"1 Kb" if m.endswith("1") else ""}{"PieceJointe" if m.endswith("1") else ""}</td>'
         f'<td class="date">2026-11-2{n} at 10:00</td></tr>'
         for n, m in enumerate(chunk)
@@ -312,3 +315,99 @@ def mio_attachment(IdMessage: str, IdAttachement: str):
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="notes.pdf"'},
     )
+
+
+@app.get(f"{MIO}/Commun/Composer/NouveauMessage.ashx")
+def compose_entry(request: Request):
+    return RedirectResponse(f"{MIO}/Commun/Composer/NouveauMessage2.aspx?{request.url.query}")
+
+
+def _compose_page(recipients: str = "") -> str:
+    return f"""<form method="post" id="aspnetForm"><input type="hidden" name="__EVENTTARGET"/>
+<input type="hidden" id="hidAjoutDestinataires" name="ctl00$cntFormulaire$hidAjoutDestinataires" value="{recipients}"/>
+<table><tr id="ctl00_cntFormulaire_trDestinataire"><td>{recipients.replace("|", " ; ")}</td></tr></table>
+<input id="ctl00_cntFormulaire_txtFastFind" name="ctl00$cntFormulaire$txtFastFind" type="text"
+ onkeypress="if(event.key==='Enter'){{window.open('/WebApplication/Authentification/Acces/Omnivox/Commun.SelectionIndividu?q='+encodeURIComponent(this.value));return false;}}"/>
+<input id="ctl00_cntFormulaire_txtSujet" name="ctl00$cntFormulaire$txtSujet" type="text"/>
+<iframe id="ctl00_cntFormulaire_ftbMioNouveau_contentIframe" srcdoc="<body contenteditable='true'></body>"></iframe>
+<textarea id="ctl00_cntFormulaire_ftbMioNouveauContentHiddenTextarea" name="ctl00$cntFormulaire$ftbMioNouveau"></textarea>
+<a id="hlkSend" href="javascript:__doPostBack('ctl00$cntFormulaire$btnSend','')">Send</a></form>
+<script>
+function __doPostBack(t,a){{var f=document.forms[0];
+ var b=document.getElementById('ctl00_cntFormulaire_ftbMioNouveau_contentIframe').contentDocument.body;
+ f.elements['ctl00$cntFormulaire$ftbMioNouveau'].value=b.innerText;
+ f.__EVENTTARGET.value=t;f.submit();}}
+function setRecipients(names){{document.getElementById('hidAjoutDestinataires').value=names.join('|');__doPostBack('ctl00$cntFormulaire$btnHiddenPostback','');}}
+</script>"""
+
+
+@app.api_route(
+    f"{MIO}/Commun/Composer/NouveauMessage2.aspx",
+    methods=["GET", "POST"],
+    response_class=HTMLResponse,
+)
+async def compose_page(request: Request):
+    if request.method == "GET":
+        return _compose_page()
+    form = await request.form()
+    recipients = str(form.get("ctl00$cntFormulaire$hidAjoutDestinataires", ""))
+    if form.get("__EVENTTARGET") == "ctl00$cntFormulaire$btnSend":
+        identity = f"33333333-0000-0000-0000-{len(SENT_MESSAGES):012d}"
+        SENT_MESSAGES.append(
+            {
+                "id": identity,
+                "to": recipients,
+                "subject": str(form.get("ctl00$cntFormulaire$txtSujet")),
+                "body": str(form.get("ctl00$cntFormulaire$ftbMioNouveau")),
+            }
+        )
+        SUBJECTS[identity] = SENT_MESSAGES[-1]["subject"]
+        MESSAGES["sent"].insert(0, identity)
+        return HTMLResponse("<p>Your message has been sent.</p>")
+    return _compose_page(recipients)
+
+
+@app.get(f"{MIO}/Commun/Composer/SauvegardeBrouillon.aspx", response_class=HTMLResponse)
+def autosave():
+    return "ok"
+
+
+@app.get("/WebApplication/Authentification/Acces/Omnivox/Commun.SelectionIndividu")
+def picker_entry(request: Request):
+    return RedirectResponse(
+        f"/WebApplication/Commun.SelectionIndividu/Login.aspx?{request.url.query}"
+    )
+
+
+@app.get("/WebApplication/Commun.SelectionIndividu/Login.aspx")
+def picker_login(request: Request):
+    return RedirectResponse(f"/WebApplication/Commun.SelectionIndividu/Prive/?{request.url.query}")
+
+
+@app.get("/WebApplication/Commun.SelectionIndividu/Prive/", response_class=HTMLResponse)
+def picker_page(q: str = ""):
+    base = "/WebApplication/Commun.SelectionIndividu/Prive/SelectionIndividu.asmx"
+    return f"""<title>Selection of recipients</title><div id="divRecherche"></div>
+<a id="btnSauvegarder" href="#">Save</a>
+<script>
+const chosen = [];
+async function post(m, body) {{ const r = await fetch('{base}/' + m, {{method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(body)}}); return (await r.json()).d; }}
+(async () => {{
+  await post('GetListeItemsSelectionnes', {{}});
+  const names = await post('LancerRecherche', {{q: {q!r}}});
+  const box = document.getElementById('divRecherche');
+  for (const n of names) {{ const s = document.createElement('span'); s.className = 'ItemSelectionne'; s.textContent = n;
+    s.onclick = async () => {{ chosen.push(n); await post('AjouterItemSelectionne', {{n}}); await post('GetListeItemsSelectionnes', {{}}); }}; box.appendChild(s); }}
+}})();
+document.getElementById('btnSauvegarder').onclick = async () => {{ await post('Sauvegarder', {{}}); window.opener.setRecipients(chosen); window.close(); }};
+</script>"""
+
+
+@app.post("/WebApplication/Commun.SelectionIndividu/Prive/SelectionIndividu.asmx/{method}")
+async def picker_api(method: str, request: Request):
+    body = await request.json()
+    if method == "LancerRecherche":
+        words = str(body.get("q", "")).lower().split()
+        found = [p for p in PEOPLE if all(w in p.lower() for w in words)]
+        return {"d": found}
+    return {"d": []}

@@ -16,6 +16,8 @@ ALLOWED = {
     "scraper/login.py": 5,
     # the MIO list's "next page" link
     "scraper/engine.py": 1,
+    # the approved-message flow: recipient search box, picker click, Save, Send (guarded)
+    "scraper/sender.py": 6,
 }
 
 
@@ -30,4 +32,6 @@ def test_only_reviewed_browser_interactions_exist():
 
 def test_no_send_or_submit_actions_are_exposed():
     names = re.findall(r"def (\w+)\(", (SRC / "mcp" / "server.py").read_text())
-    assert not [n for n in names if re.search(r"send|submit|upload|register", n)]
+    # the only tool that can reach Omnivox with a write is the human-gated send_draft
+    assert not [n for n in names if re.search(r"submit|upload|register", n)]
+    assert sorted(n for n in names if "send" in n) == ["send_draft"]

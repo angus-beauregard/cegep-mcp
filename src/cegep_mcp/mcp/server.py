@@ -5,12 +5,12 @@ import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastmcp import FastMCP
+from fastmcp import Context, FastMCP
 from fastmcp.tools.tool import ToolResult
 from fastmcp.utilities.types import Image
 from mcp.types import TextContent
 
-from cegep_mcp import drafts
+from cegep_mcp import drafts, sending
 from cegep_mcp.adapters.local.storage import KINDS, LocalBlobs, SQLiteIndex
 from cegep_mcp.config import Config
 from cegep_mcp.core.budget import envelope, text_chunks
@@ -464,6 +464,54 @@ def create_server(config: Config) -> FastMCP:
     def delete_draft(id: str) -> dict:
         index.delete_draft(id)
         return envelope([{"id": id, "deleted_locally": True}])
+
+    @mcp.tool()
+    async def send_draft(draft_id: str, ctx: Context) -> dict:
+        """Send a saved draft as an Omnivox message, ONLY after the human approves this exact text.
+
+        The human is asked through the client's confirmation prompt (you cannot answer it). If the
+        client cannot show one, the draft waits on the local dashboard for an Approve click, and
+        you call send_draft again afterwards. Editing the draft cancels any approval. Only
+        teachers, past correspondents and the student can be written to; there are daily limits.
+        A send is never retried automatically."""
+        draft = index.get("drafts", draft_id)
+        try:
+            sending.validate(index, draft)
+            if not sending.is_approved(index, draft_id, draft):
+                sending.request_approval(index, draft_id, draft)
+                decision = await ask_human(ctx, draft)
+                if decision == "waiting":
+                    return envelope(
+                        [
+                            {
+                                "state": "approval_required",
+                                "how": "Ask the student to open the cegep-mcp dashboard and press "
+                                "Approve on this message, then call send_draft again.",
+                                "preview": sending.preview(draft)[:1500],
+                            }
+                        ]
+                    )
+                if decision == "denied":
+                    return envelope([{"state": "declined", "sent": False}])
+            result = await sending.deliver(config, index, draft_id)
+        except sending.SendRefused as refusal:
+            return envelope([{"state": "not_sent", "sent": False, "reason": str(refusal)}])
+        return envelope([{"draft_id": draft_id} | result])
+
+    async def ask_human(ctx: Context, draft: dict) -> str:
+        """Ask the person (not the model) through the client; 'waiting' if unsupported."""
+        from fastmcp.server.elicitation import AcceptedElicitation
+
+        try:
+            answer = await ctx.elicit(
+                "Send this message from your Omnivox account?\n\n" + sending.preview(draft),
+                response_type=["Send this message", "Do not send"],  # type: ignore[arg-type]
+            )
+        except Exception:
+            return "waiting"  # the client has no confirmation prompt
+        approve = isinstance(answer, AcceptedElicitation) and answer.data == "Send this message"
+        sending.decide(index, draft["id"], sending.fingerprint(draft), approve, "client_prompt")
+        return "approved" if approve else "denied"
 
     @mcp.tool()
     def stage_assignment_file(
