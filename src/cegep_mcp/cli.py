@@ -8,6 +8,7 @@ import typer
 from cegep_mcp.config import Config
 from cegep_mcp.scraper.login import authenticate
 
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
 
@@ -120,31 +121,32 @@ def rebuild_derived():
 
 
 @app.command()
-def dashboard(port: int = 8766, open_browser: bool = True):
-    """Run the local dashboard (localhost only) and print its private link."""
+def dashboard(port: int = 8766, open_browser: bool = True, host: str | None = None):
+    """Run the dashboard and print its private link. Localhost unless a host is given; extra
+    Host names it should answer to go in CEGEP_MCP_DASHBOARD_HOSTS (comma separated)."""
+    import os
     import webbrowser
 
     import uvicorn
 
     from cegep_mcp.dashboard import create_dashboard, token_for
 
+    host = host or os.environ.get("CEGEP_MCP_BIND", "127.0.0.1")
     config = Config.load()
-    url = f"http://127.0.0.1:{port}/?token={token_for(config.root)}"
+    extra = [h for h in os.environ.get("CEGEP_MCP_DASHBOARD_HOSTS", "").split(",") if h]
+    url = f"http://{extra[0] if extra else '127.0.0.1'}:{port}/?token={token_for(config.root)}"
     typer.echo("Dashboard: " + url)
     if open_browser:
         webbrowser.open(url)
-    uvicorn.run(create_dashboard(config, port), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_dashboard(config, port, extra), host=host, port=port, log_level="warning")
 
 
 @app.command("credentials-set")
 def credentials_set():
-    """Store the college login in the macOS Keychain (input is hidden, never printed)."""
+    """Store the college login (Keychain on macOS, encrypted file on Linux); input is hidden."""
     import getpass
 
-    import keyring
-    import pyotp
-
-    from cegep_mcp.secrets import SERVICE
+    from cegep_mcp.secrets import store, store_credentials
 
     username = typer.prompt("Student number")
     password = getpass.getpass("Password: ")
@@ -153,10 +155,32 @@ def credentials_set():
         from urllib.parse import parse_qs, urlparse
 
         seed = parse_qs(urlparse(seed).query).get("secret", [""])[0]
-    pyotp.TOTP(seed).now()  # validates the key without showing a code
-    for name, value in (("username", username), ("password", password), ("totp_secret", seed)):
-        keyring.set_password(SERVICE, name, value)
-    typer.echo("Stored in the Keychain. Run `cegep-mcp login` next.")
+    store_credentials({"username": username, "password": password, "totp_secret": seed})
+    typer.echo(f"Stored ({store().name} backend). Run `cegep-mcp login` next.")
+
+
+@app.command("credentials-export")
+def credentials_export():
+    """Print the stored login as JSON for a pipe into `credentials-import` on another machine."""
+    import sys
+
+    from cegep_mcp.secrets import credentials
+
+    if sys.stdout.isatty():
+        raise typer.BadParameter("Refusing to print secrets to a terminal; pipe the output.")
+    typer.echo(json.dumps(credentials()))
+
+
+@app.command("credentials-import")
+def credentials_import():
+    """Read the login as JSON from stdin (see credentials-export) and store it."""
+    import sys
+
+    from cegep_mcp.secrets import FIELDS, store, store_credentials
+
+    values = json.loads(sys.stdin.read())
+    store_credentials({name: values.get(name, "") for name in FIELDS})
+    typer.echo(f"Stored ({store().name} backend).")
 
 
 @app.command()
@@ -179,12 +203,18 @@ def drafts(draft_id: str | None = None, copy: bool = False):
 
 
 @app.command()
-def serve(http: bool = False, port: int = 8765):
+def serve(http: bool = False, port: int = 8765, host: str | None = None):
+    """Run the MCP server: stdio by default, or HTTP. Anything but localhost needs a bearer token."""
+    import os
+
     from cegep_mcp.mcp.server import create_server
 
+    host = host or os.environ.get("CEGEP_MCP_BIND", "127.0.0.1")
+    if http and host not in LOOPBACK and not os.environ.get("CEGEP_MCP_BEARER_TOKEN"):
+        raise typer.BadParameter("Binding beyond localhost requires CEGEP_MCP_BEARER_TOKEN.")
     server = create_server(Config.load())
     if http:
-        server.run(transport="http", host="127.0.0.1", port=port)
+        server.run(transport="http", host=host, port=port)
     else:
         server.run()
 
@@ -264,16 +294,10 @@ def purge():
     """Delete the application's private data and Keychain entries."""
     import shutil
 
-    import keyring
-
-    from cegep_mcp.secrets import FIELDS, SERVICE
+    from cegep_mcp.secrets import store
 
     config = Config.load()
-    for field in FIELDS:
-        try:
-            keyring.delete_password(SERVICE, field)
-        except keyring.errors.PasswordDeleteError:
-            pass
+    store().delete_all()
     shutil.rmtree(config.root)
     typer.echo("Local application data and stored credentials removed.")
 

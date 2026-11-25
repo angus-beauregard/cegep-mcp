@@ -88,3 +88,27 @@ def test_validate_rejects_bad_types():
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+def test_extra_hosts_are_allowed_only_when_configured(tmp_path):
+    from cegep_mcp.dashboard import create_dashboard, token_for
+
+    config = Config(root=tmp_path)
+    token = token_for(tmp_path)
+    lan = TestClient(
+        create_dashboard(config, 8766, ["192.168.18.61"]), base_url="http://192.168.18.61:8766"
+    )
+    assert lan.get(f"/?token={token}", follow_redirects=False).status_code == 303
+    default = TestClient(create_dashboard(config, 8766), base_url="http://192.168.18.61:8766")
+    assert default.get(f"/?token={token}", follow_redirects=False).status_code == 401
+
+
+def test_serving_beyond_localhost_requires_a_bearer_token(monkeypatch, tmp_path):
+    from typer.testing import CliRunner
+
+    from cegep_mcp.cli import app
+
+    monkeypatch.setenv("CEGEP_MCP_HOME", str(tmp_path))
+    monkeypatch.delenv("CEGEP_MCP_BEARER_TOKEN", raising=False)
+    result = CliRunner().invoke(app, ["serve", "--http", "--host", "0.0.0.0"])
+    assert result.exit_code != 0 and "BEARER" in result.output.upper()

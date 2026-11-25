@@ -89,9 +89,12 @@ def _last_seq(index: SQLiteIndex) -> int:
     return int(row["s"])
 
 
-def create_dashboard(config: Config, port: int = 8766) -> Starlette:
+def create_dashboard(
+    config: Config, port: int = 8766, extra_hosts: list[str] | None = None
+) -> Starlette:
     token = token_for(config.root)
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    hosts |= {f"{h}:{port}" for h in extra_hosts or []}
     running: dict[str, asyncio.Task] = {}
 
     def guard(request: Request) -> Response | None:

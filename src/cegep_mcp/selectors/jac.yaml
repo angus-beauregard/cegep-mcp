@@ -43,6 +43,10 @@ counts:
   new_documents: 'New documents\s+(\d+)'
   assignments: 'Assignment instructions\s+(\d+)'
   grade_weight_total: 'Your current grade\s+[\d.]+\s*/\s*([\d.]+)'
+  grade_earned: 'Your current grade\s+([\d.]+)\s*/'
+  grade_percent: 'Your current grade\s+[\d.]+\s*/\s*[\d.]+\s*(\d+(?:\.\d+)?)%'
+  class_average_percent: 'Class average\s+(\d+(?:\.\d+)?)%'
+  class_median_percent: 'Class median\s+(\d+(?:\.\d+)?)%'
 news:
   cards: 'a.carte-actualite'
   list_link: 'a.hlkConfig'

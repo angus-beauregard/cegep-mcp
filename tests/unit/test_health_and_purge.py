@@ -44,6 +44,7 @@ def test_purge_removes_data_and_keychain_entries(tmp_path, monkeypatch):
 
     home = tmp_path / "home"
     monkeypatch.setenv("CEGEP_MCP_HOME", str(home))
+    monkeypatch.setenv("CEGEP_MCP_SECRET_BACKEND", "keychain")
     config = Config.load()
     (config.root / "data" / "x.txt").write_text("private")
     SQLiteIndex(config.root / "index.sqlite3").upsert("grades", "g", {"score": 1})
@@ -60,3 +61,26 @@ def test_doctor_command_exit_code_and_json(tmp_path, monkeypatch):
     result = CliRunner().invoke(app, ["doctor", "--as-json"])
     assert result.exit_code == 1  # nothing scraped yet is not healthy
     assert json.loads(result.output)["ok"] is False
+
+
+def test_trial_statistics_from_the_run_log(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    config = Config(root=tmp_path)
+    assert health.trial(config) == {"runs": 0}
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    start = datetime.now(UTC) - timedelta(days=15)
+    rows = [
+        {"at": (start + timedelta(hours=3 * n)).isoformat(), "scope": "all", "outcome": "ok"}
+        for n in range(100)
+    ]
+    rows[5]["outcome"] = "failed"
+    rows.append({"at": start.isoformat(), "scope": "mio", "outcome": "failed"})  # not a full run
+    (logs / "runs.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\nnot json\n")
+    trial = health.trial(config)
+    assert (trial["runs"], trial["ok_runs"]) == (100, 99) and trial["passed"] is True
+    rows[10]["outcome"] = rows[11]["outcome"] = rows[12]["outcome"] = rows[13]["outcome"] = "failed"
+    rows[14]["outcome"] = "failed"
+    (logs / "runs.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    assert health.trial(config)["passed"] is False  # 94% is below the bar

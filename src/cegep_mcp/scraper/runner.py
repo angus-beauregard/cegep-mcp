@@ -1,6 +1,7 @@
 """One entry point for every scrape: process lock, and at most one automatic re-login."""
 
 import fcntl
+import json
 import shutil
 
 from cegep_mcp.adapters.local.storage import SQLiteIndex, now
@@ -18,6 +19,21 @@ async def _attempt(config: Config, scope: str) -> dict:
             raise
     await authenticate(config)
     return await Scraper(config).run(scope)
+
+
+def log_run(config: Config, scope: str, outcome: str, result: dict) -> None:
+    """One line per run (no private data) for the reliability trial."""
+    folder = config.root / "logs"
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    line = {
+        "at": now(),
+        "scope": scope,
+        "outcome": outcome,
+        "errors": len(result.get("errors", [])),
+        "verified": (result.get("reconciliation") or {}).get("verified"),
+    }
+    with (folder / "runs.jsonl").open("a") as handle:
+        handle.write(json.dumps(line) + "\n")
 
 
 def record_health(config: Config, ok: bool) -> dict:
@@ -53,9 +69,11 @@ async def run_scrape(config: Config, scope: str = "all") -> dict:
         try:
             result = await _attempt(config, scope)
             record_health(config, ok=True)
+            log_run(config, scope, result.get("state", "ok"), result)
             return result
         except Exception:
             record_health(config, ok=False)
+            log_run(config, scope, "failed", {})
             raise
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)

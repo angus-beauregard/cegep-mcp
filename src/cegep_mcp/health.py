@@ -1,5 +1,6 @@
 """The doctor report: plain words, no private data (no names, grades or message text)."""
 
+import json
 import shutil
 import time
 from datetime import UTC, datetime, timedelta
@@ -17,6 +18,33 @@ WARN_BYTES = 4 * 1024**3
 def selectors_version() -> int:
     path = Path(__file__).parent / "selectors" / "jac.yaml"
     return int(yaml.safe_load(path.read_text()).get("version", 0))
+
+
+def trial(config: Config) -> dict:
+    """The 14-day reliability trial: full ('all') runs only, success = no failure and no errors."""
+    path = config.root / "logs" / "runs.jsonl"
+    runs = []
+    if path.exists():
+        for line in path.read_text().splitlines():
+            try:
+                runs.append(json.loads(line))
+            except ValueError:
+                continue
+    runs = [r for r in runs if r.get("scope") == "all"]
+    if not runs:
+        return {"runs": 0}
+    started = datetime.fromisoformat(runs[0]["at"])
+    days = (datetime.now(UTC) - started).total_seconds() / 86400
+    good = sum(1 for r in runs if r["outcome"] == "ok")
+    rate = good / len(runs)
+    return {
+        "runs": len(runs),
+        "ok_runs": good,
+        "success_rate": round(rate, 3),
+        "days": round(days, 1),
+        "started": runs[0]["at"],
+        "passed": days >= 14 and rate >= 0.95,
+    }
 
 
 def report(config: Config) -> dict:
@@ -76,6 +104,15 @@ def report(config: Config) -> dict:
         lines += [
             f"  problem: {p['course']} {p['kind']} {p['state']}" for p in recon.get("problems", [])
         ]
+    run = trial(config)
+    if run["runs"]:
+        lines.append(
+            f"Reliability trial: day {run['days']} of 14, {run['ok_runs']}/{run['runs']} full refreshes "
+            f"clean ({run['success_rate']:.0%}; the goal is 95%)"
+            + (" - PASSED." if run["passed"] else ".")
+        )
+    else:
+        lines.append("Reliability trial: not started (no scheduled refresh has run yet).")
     lines.append("Data held: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in counts.items()))
     lines.append(
         f"Unknown item types: {unknown}" + (" (kept as raw data, please report)" if unknown else "")
@@ -94,6 +131,7 @@ def report(config: Config) -> dict:
         "storage_warning": used >= WARN_BYTES,
         "low_disk": free < config.min_free_bytes,
         "unknown_item_types": unknown,
+        "trial": run,
         "checked_at": datetime.now(UTC).isoformat(),
     }
 

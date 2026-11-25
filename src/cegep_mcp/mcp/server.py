@@ -57,6 +57,63 @@ def create_server(config: Config) -> FastMCP:
         return listings("grades", cursor, include_removed, course_id=course)
 
     @mcp.tool()
+    def get_course_grade(course: str | None = None, cursor: str | None = None) -> dict:
+        """The portal's own current grade per course, plus how much of the course is graded.
+
+        Use this when asked "what is my grade in X". `graded_percent_of_course` is the share of
+        the final grade already marked; `current_grade_percent` is the grade on that share.
+        If `drops_lowest` is true the course drops its lowest results, so per-item weights are
+        nominal and recomputing from get_grades will not match: trust this figure, not a sum.
+        Null means the portal printed nothing, never zero."""
+        rows = []
+        for item in index.list("courses"):
+            if (
+                course
+                and course not in (item["id"], item.get("code"))
+                and (course.lower() not in str(item.get("name", "")).lower())
+            ):
+                continue
+            try:
+                portal = index.get("portal_counts", item["id"])
+            except ValueError:
+                portal = {}
+            marks = index.list("grades", course_id=item["id"])
+            scored = [g for g in marks if g.get("score") is not None]
+            drops = any(g.get("category_drops_lowest") for g in marks)
+            earned, possible = portal.get("grade_earned"), portal.get("grade_weight_total")
+            percent = portal.get("grade_percent")
+            if percent is None and earned is not None and possible:
+                percent = round(100 * earned / possible, 1)
+            notes = []
+            if possible is not None and possible < 99.5:
+                notes.append(
+                    f"Only {possible:g}% of the final grade has been marked, so this grade can "
+                    "still change a lot."
+                )
+            if drops:
+                notes.append(
+                    "This course drops its lowest result(s) in some categories: the portal's "
+                    "grade is authoritative and item weights do not add up to it."
+                )
+            rows.append(
+                {
+                    "course_id": item["id"],
+                    "course": item.get("name"),
+                    "code": item.get("code"),
+                    "current_grade_points": earned,
+                    "graded_percent_of_course": possible,
+                    "current_grade_percent": percent,
+                    "class_average_percent": portal.get("class_average_percent"),
+                    "class_median_percent": portal.get("class_median_percent"),
+                    "graded_items": len(scored),
+                    "ungraded_items": len(marks) - len(scored),
+                    "drops_lowest": drops,
+                    "notes": notes,
+                }
+            )
+        return envelope(rows, cursor)
+
+    @mcp.tool()
     def get_evaluations(
         course: str | None = None,
         from_date: str | None = None,

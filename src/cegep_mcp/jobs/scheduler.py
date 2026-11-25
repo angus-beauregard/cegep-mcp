@@ -1,7 +1,7 @@
 """Sequential local schedule with quiet hours and a process-wide scrape lock."""
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -33,6 +33,7 @@ async def run_scheduler(config: Config):
     scheduler.add_job(
         scheduled_scrape,
         "interval",
+        next_run_time=datetime.now(ZoneInfo(config.timezone)) + timedelta(seconds=30),
         hours=config.interval_hours,
         jitter=900,
         args=[config],

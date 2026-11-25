@@ -25,7 +25,7 @@ async def test_tools_and_local_draft_lifecycle(tmp_path):
     async with Client(create_server(config)) as client:
         tools = await client.list_tools()
         names = {tool.name for tool in tools}
-        assert len(names) == 33
+        assert len(names) == 34
         assert not any(word in name for name in names for word in ("send", "submit", "upload"))
         for name in [
             "list_courses",
@@ -186,3 +186,50 @@ async def test_drafts_and_assignment_staging_stay_local(tmp_path):
                 )
             except Exception:
                 continue
+
+
+@pytest.mark.asyncio
+async def test_course_grade_uses_the_portal_figure_and_tags_dropped_results(tmp_path):
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    index.upsert("courses", "a", {"name": "CELLULAR BIOLOGY", "code": "101"})
+    index.upsert("courses", "b", {"name": "CALCULUS", "code": "201"})
+    index.upsert(
+        "portal_counts",
+        "a",
+        {
+            "grade_earned": 43.0,
+            "grade_weight_total": 53.18,
+            "grade_percent": 81,
+            "class_average_percent": 79.8,
+            "class_median_percent": None,
+        },
+    )
+    index.upsert("portal_counts", "b", {"grade_earned": 41.0, "grade_weight_total": 62.5})
+    index.upsert("grades", "g1", {"course_id": "a", "score": 9.0, "maximum": 10.0, "weight": 5.0})
+    index.upsert("grades", "g2", {"course_id": "a", "score": None})
+    index.upsert(
+        "grades",
+        "g3",
+        {
+            "course_id": "b",
+            "score": 5.0,
+            "maximum": 5.0,
+            "weight": 2.5,
+            "category_drops_lowest": True,
+        },
+    )
+    async with Client(create_server(Config(root=tmp_path))) as client:
+        rows = {
+            r["code"]: r for r in (await client.call_tool("get_course_grade", {})).data["items"]
+        }
+        bio, calc = rows["101"], rows["201"]
+        assert (bio["current_grade_percent"], bio["graded_percent_of_course"]) == (81, 53.18)
+        assert bio["drops_lowest"] is False and bio["ungraded_items"] == 1
+        assert any("53.18% of the final grade" in n for n in bio["notes"])
+        assert calc["drops_lowest"] is True and any("drops its lowest" in n for n in calc["notes"])
+        assert (
+            calc["current_grade_percent"] == 65.6
+        )  # computed only because the portal gave no percent
+        assert bio["class_median_percent"] is None  # unknown stays null, never zero
+        one = await client.call_tool("get_course_grade", {"course": "calc"})
+        assert [r["code"] for r in one.data["items"]] == ["201"]

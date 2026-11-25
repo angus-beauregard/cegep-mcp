@@ -31,3 +31,9 @@ be clickable in every MCP client.
 
 Breaking semantic changes require a schema version increment. Optional fields
 may be added without changing version 1.
+
+Course grade (`get_course_grade`): `current_grade_points`, `graded_percent_of_course` (share of the
+final grade already marked, from the portal), `current_grade_percent` (the portal's figure),
+`class_average_percent`, `class_median_percent`, `graded_items`, `ungraded_items`, `drops_lowest`
+and `notes`. When `drops_lowest` is true, item weights are nominal and must not be summed; the
+portal's figure is authoritative.

@@ -1,0 +1,45 @@
+# cegep-mcp on a Raspberry Pi with CasaOS (also works on any Docker host).
+# Data and secrets live under /DATA/AppData/cegep-mcp (CasaOS' standard app folder).
+name: cegep-mcp
+
+x-app: &app
+  image: cegep-mcp:local
+  build:
+    context: ../..
+    target: scraper
+  restart: unless-stopped
+  environment: &env
+    CEGEP_MCP_HOME: /data
+    CEGEP_MCP_SECRET_BACKEND: file  # pragma: allowlist secret
+    CEGEP_MCP_SECRET_KEY_FILE: /run/secrets/cegep_key  # pragma: allowlist secret
+    TZ: America/Montreal
+  volumes:
+    - /DATA/AppData/cegep-mcp/data:/data
+  secrets: [cegep_key]
+
+services:
+  scheduler:
+    <<: *app
+    command: ["schedule"]
+    shm_size: 512mb
+    mem_limit: 1500m
+
+  mcp:
+    <<: *app
+    command: ["serve", "--http", "--host", "0.0.0.0", "--port", "8765"]
+    ports: ["8765:8765"]
+    env_file: [/DATA/AppData/cegep-mcp/.env]   # CEGEP_MCP_BEARER_TOKEN
+    environment:
+      <<: *env
+
+  dashboard:
+    <<: *app
+    command: ["dashboard", "--host", "0.0.0.0", "--port", "8766", "--no-open-browser"]
+    ports: ["8766:8766"]
+    env_file: [/DATA/AppData/cegep-mcp/.env]   # CEGEP_MCP_DASHBOARD_HOSTS
+    environment:
+      <<: *env
+
+secrets:
+  cegep_key:
+    file: /DATA/AppData/cegep-mcp/secret.key
