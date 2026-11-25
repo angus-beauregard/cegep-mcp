@@ -54,9 +54,9 @@ $COMPOSE up -d --no-build
 
 echo
 echo "cegep-mcp is running. Next steps (see docs/install/docker.md):"
-echo "  1. Store your college login:   $D compose --env-file $DIR/.compose.env -f $DIR/docker-compose.yml exec scheduler cegep-mcp credentials-set"
-echo "  2. Sign in:                     ... exec scheduler cegep-mcp login"
-echo "  3. First refresh:               ... exec scheduler cegep-mcp scrape"
-echo "  4. Health check:                ... exec scheduler cegep-mcp doctor"
+echo "  1. Store your college login:   ./deploy/docker/cegep credentials-set"
+echo "  2. Sign in:                     ./deploy/docker/cegep login"
+echo "  3. First refresh:               ./deploy/docker/cegep scrape"
+echo "  4. Health check:                ./deploy/docker/cegep doctor"
 echo "MCP endpoint: http://${LAN:-localhost}:8765/mcp   (token is in $DIR/.env)"
 echo "Dashboard:    http://${LAN:-localhost}:8766        (private link: $D logs cegep-mcp-dashboard-1)"
