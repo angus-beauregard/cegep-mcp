@@ -285,3 +285,9 @@ in the deployed image.
   the real Keychain and home folder by default.
 - Not changed: the Raspberry Pi still runs the previous image (the trial is unaffected); redeploy
   it with the Raspberry Pi guide when convenient.
+
+## Fewer sign-in notices — 2026-11-26
+
+The login now ticks the portal's trusted-device box, reuses long-lived cookies, saves refreshed
+cookies after a refresh, drops the "Headless" label, and adds a random 0-45 minute delay per run.
+`make verify`: 162 passed, secret scan passed. The Pi still runs the previous image.

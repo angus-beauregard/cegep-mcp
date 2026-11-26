@@ -20,6 +20,8 @@ class Config:
     timezone: str = "America/Montreal"
     semester: str = "current"
     interval_hours: int = 3
+    jitter_minutes: int = 45
+    user_agent: str | None = None
     max_sends_per_day: int = 5
     send_min_gap_seconds: int = 60
     retry_backoff: tuple[float, ...] = (0, 3, 8)

@@ -42,7 +42,7 @@ async def run_scheduler(config: Config):
         "interval",
         next_run_time=datetime.now(ZoneInfo(config.timezone)) + timedelta(seconds=30),
         hours=config.interval_hours,
-        jitter=900,
+        jitter=config.jitter_minutes * 60,  # a random delay of 0 up to this, every run
         args=[config],
         max_instances=1,
         coalesce=True,

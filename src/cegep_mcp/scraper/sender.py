@@ -13,6 +13,7 @@ from playwright.async_api import async_playwright
 
 from cegep_mcp.config import Config
 from cegep_mcp.core.tags import fold
+from cegep_mcp.scraper.browser import new_context
 from cegep_mcp.scraper.engine import Scraper
 from cegep_mcp.scraper.login import SELECTORS
 
@@ -65,7 +66,9 @@ async def compose(config: Config, to: str, subject: str, body: str, final: bool)
     scraper = Scraper(config)
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        context = await browser.new_context(storage_state=str(session), service_workers="block")
+        context = await new_context(
+            browser, config, storage_state=str(session), service_workers="block"
+        )
         await context.route("**/*", scraper.guard.route)
         page = await context.new_page()
         page.on("response", scraper.note_status)
@@ -140,7 +143,9 @@ async def newest_sent(config: Config, subject: str, known: set[str]) -> dict | N
     session = config.root / "session/storage_state.json"
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        context = await browser.new_context(storage_state=str(session), service_workers="block")
+        context = await new_context(
+            browser, config, storage_state=str(session), service_workers="block"
+        )
         await context.route("**/*", scraper.guard.route)
         page = await context.new_page()
         try:

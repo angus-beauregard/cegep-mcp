@@ -15,7 +15,7 @@ The **dashboard** (`cegep-mcp dashboard`) shows the same, live.
 
 ## The refresh cycle
 
-- Every `interval_hours` (default 3) a full refresh runs, skipping **01:30-05:00** local time. The first run happens shortly after the scheduler starts.
+- Every `interval_hours` (default 3) a full refresh runs, plus a random delay of up to `jitter_minutes` (default 45), skipping **01:30-05:00** local time. The first run happens shortly after the scheduler starts.
 - An Omnivox session lasts about **two hours**. When it expires the refresh signs in again once, automatically, using your stored login. A second failure is reported, never retried in a loop.
 - **Three failed refreshes in a row** mark the scraper broken and pause scheduled runs until a manual `cegep-mcp scrape` succeeds (so a layout change cannot hammer your account). `doctor` says so.
 - A refresh pauses by itself when free disk space drops below 1 GiB.

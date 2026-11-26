@@ -12,8 +12,8 @@ INTERACTIONS = re.compile(
     r"httpx\.(post|put|patch|delete)|requests\.(post|put|patch|delete)"
 )
 ALLOWED = {
-    # sign-in form only (username, password, authenticator code)
-    "scraper/login.py": 5,
+    # sign-in form only (username, password, trusted-device box, authenticator code)
+    "scraper/login.py": 6,
     # the MIO list's "next page" link
     "scraper/engine.py": 1,
     # the approved-message flow: recipient search box, picker click, Save, Send (guarded)

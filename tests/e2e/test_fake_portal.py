@@ -570,3 +570,61 @@ async def test_three_failed_runs_mark_the_scraper_broken_until_a_manual_success(
     scenario["name"] = "normal"
     assert (await run_scrape(config, "courses"))["state"] == "ok"
     assert index.get("status", "health")["scraper_broken"] is False
+
+
+@pytest.mark.asyncio
+async def test_second_login_is_the_same_trusted_device(portal, tmp_path, monkeypatch):
+    import json
+
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.browser import remembered_state
+    from cegep_mcp.scraper.engine import Scraper
+    from cegep_mcp.scraper.login import authenticate
+
+    url, _ = portal
+    (tmp_path / "session").mkdir()
+    config = Config(root=tmp_path, base_url=url)
+    secret = {
+        "username": "synthetic",
+        "password": "synthetic-only",  # pragma: allowlist secret
+        "totp_secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",  # pragma: allowlist secret
+    }
+    monkeypatch.setattr("cegep_mcp.scraper.login.credentials", lambda: secret)
+    monkeypatch.setattr("cegep_mcp.scraper.engine.random.uniform", lambda a, b: 0)
+    await authenticate(config)
+    state = tmp_path / "session/storage_state.json"
+    names = {c["name"] for c in remembered_state(state)["cookies"]}
+    assert names == {"synthetic_trusted"}  # the session cookie is not carried into a login
+    # An unusable code proves the second sign-in never reaches the code page.
+    secret["totp_secret"] = "not base32 !"  # pragma: allowlist secret
+    await authenticate(config)
+    assert state.stat().st_mode & 0o777 == 0o600
+    before = state.stat().st_ino
+    await Scraper(config).run("courses")
+    assert state.stat().st_ino != before  # rewritten after the run
+    assert {c["name"] for c in json.loads(state.read_text())["cookies"]} >= {"synthetic_trusted"}
+
+
+@pytest.mark.asyncio
+async def test_browser_does_not_call_itself_headless(tmp_path):
+    from playwright.async_api import async_playwright
+
+    from cegep_mcp.config import Config
+    from cegep_mcp.scraper.browser import new_context
+
+    seen = {}
+
+    async def answer(route):
+        seen.update(await route.request.all_headers())
+        await route.fulfill(body="<p>ok</p>", content_type="text/html")
+
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        context = await new_context(browser, Config(root=tmp_path))
+        await context.route("**/*", answer)
+        page = await context.new_page()
+        await page.goto("https://example.invalid/")
+        agent = await page.evaluate("navigator.userAgent")
+        await browser.close()
+    assert "Chrome/" in agent
+    assert "Headless" not in agent + seen["user-agent"] + seen.get("sec-ch-ua", "")

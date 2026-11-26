@@ -5,6 +5,7 @@ login:
   submit: 'button:has-text("Log In")'
   totp: 'input[type="text"]'
   validate: 'button:has-text("Validate")'
+  trust_device: 'label:has-text("I use a trusted device") input[type="checkbox"]'
 home:
   lea: 'a[href*="IdService=CVIE"]'
   mio: 'a[href*="RedirigeMio"]'

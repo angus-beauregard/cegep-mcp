@@ -25,6 +25,8 @@ mark_as_read: avoid
 | `timezone` | `America/Montreal` | Time zone for quiet hours and calendar times (an IANA name). |
 | `semester` | `current` | Reserved label for the current semester; not used for filtering yet. |
 | `interval_hours` | 3 | Hours between scheduled refreshes. Quiet hours (01:30-05:00 local) are skipped. **dashboard** |
+| `jitter_minutes` | 45 | Each scheduled refresh is delayed by a random 0 to this many minutes, so runs do not fall on a fixed clock. **dashboard** |
+| `user_agent` | empty | Browser identification sent to the portal. Empty means the bundled Chrome's own, without the `Headless` label. |
 | `max_sends_per_day` | 5 | Most messages the assistant may send in a day (after your approval). |
 | `send_min_gap_seconds` | 60 | Minimum seconds between two sent messages. |
 | `retry_backoff` | (0, 3, 8) | Seconds to wait before each attempt at loading a page (first is immediate). |

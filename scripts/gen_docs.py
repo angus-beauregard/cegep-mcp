@@ -43,6 +43,8 @@ FIELD_HELP = {
     "timezone": "Time zone for quiet hours and calendar times (an IANA name).",
     "semester": "Reserved label for the current semester; not used for filtering yet.",
     "interval_hours": "Hours between scheduled refreshes. Quiet hours (01:30-05:00 local) are skipped.",
+    "jitter_minutes": "Each scheduled refresh is delayed by a random 0 to this many minutes, so runs do not fall on a fixed clock.",
+    "user_agent": "Browser identification sent to the portal. Empty means the bundled Chrome's own, without the `Headless` label.",
     "max_sends_per_day": "Most messages the assistant may send in a day (after your approval).",
     "send_min_gap_seconds": "Minimum seconds between two sent messages.",
     "retry_backoff": "Seconds to wait before each attempt at loading a page (first is immediate).",

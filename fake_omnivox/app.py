@@ -22,12 +22,20 @@ async def login_post(request: Request):
         form.get("username") != "synthetic" or form.get("password") != "synthetic-only"
     ):  # pragma: allowlist secret
         return Response(status_code=401)
+    if request.cookies.get("synthetic_trusted") == "yes":
+        response = RedirectResponse("/intr/", status_code=303)
+        response.set_cookie("synthetic_session", "valid", httponly=True)
+        return response
     return RedirectResponse("/apps/mfa/login/validate-method/synthetic", status_code=303)
 
 
 @app.get("/apps/mfa/login/validate-method/synthetic", response_class=HTMLResponse)
 def totp():
-    return '<form method="post"><input name="code" type="text"><button>Validate</button></form>'
+    return (
+        '<form method="post"><input name="code" type="text">'
+        '<label>I use a trusted device, do not ask me again<input name="trust" type="checkbox">'
+        "</label><button>Validate</button></form>"
+    )
 
 
 @app.post("/apps/mfa/login/validate-method/synthetic")
@@ -41,6 +49,8 @@ async def totp_post(request: Request):
         return Response(status_code=401)
     response = RedirectResponse("/intr/", status_code=303)
     response.set_cookie("synthetic_session", "valid", httponly=True)
+    if form.get("trust"):
+        response.set_cookie("synthetic_trusted", "yes", max_age=86400 * 400, httponly=True)
     return response
 
 

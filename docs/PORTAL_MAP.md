@@ -60,6 +60,10 @@ Findings 2026-11-24 (M4, live read-only):
   GET ReadAttachement.ashx. A message can sit in two folders (sent and inbox).
 - Sessions expire after roughly two hours; stored-credentials mode re-logs in once.
 
+- The code page has an unchecked "I use a trusted device" box (seen live 2026-11-26). The login
+  now ticks it and keeps long-lived cookies. Still unmeasured: whether a trusted sign-in still
+  sends a notice email.
+
 Still to measure: pagination, attachments, semester selector, grades/evaluations
 field layout, news details, calendar, standalone headless behavior, trusted-session
 lifetime. Viewing may mark content read; owner explicitly accepts this.

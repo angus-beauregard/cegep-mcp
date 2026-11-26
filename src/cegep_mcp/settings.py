@@ -30,6 +30,7 @@ def _choice(*options: str):
 SCHEMA = {
     "search_depth": (_choice(*DEPTHS), "How far a search looks. thorough reads every stream."),
     "interval_hours": (_int(1, 24), "Hours between automatic refreshes."),
+    "jitter_minutes": (_int(0, 59), "Random extra delay, up to this many minutes, per refresh."),
     "mark_as_read": (
         _choice("allow", "avoid"),
         "avoid: never open unread messages, so Omnivox badges stay unread.",

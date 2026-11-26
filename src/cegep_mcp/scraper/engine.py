@@ -17,6 +17,7 @@ from cegep_mcp.config import Config
 from cegep_mcp.core import reconcile
 from cegep_mcp.documents import Documents
 from cegep_mcp.scraper import parsers
+from cegep_mcp.scraper.browser import new_context, save_session
 from cegep_mcp.scraper.guard import ReadOnlyGuard
 from cegep_mcp.scraper.login import SELECTORS
 
@@ -155,7 +156,9 @@ class Scraper:
         self.index.upsert("status", "scrape", {"state": "running", "started_at": now()})
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True)
-            context = await browser.new_context(storage_state=str(session), service_workers="block")
+            context = await new_context(
+                browser, self.config, storage_state=str(session), service_workers="block"
+            )
             await context.route("**/*", self.guard.route)
             page = await context.new_page()
             page.on("response", self.note_status)
@@ -233,7 +236,16 @@ class Scraper:
                 raise RuntimeError("Scrape failed; inspect doctor for safe diagnostics") from None
             finally:
                 await context.unroute_all(behavior="ignoreErrors")
+                if not self.guard.needs_login:
+                    await self.keep_session(context, session)
                 await browser.close()
+
+    async def keep_session(self, context, path) -> None:
+        """Keep cookies the portal refreshed during the run."""
+        try:
+            await save_session(context, path)
+        except Exception:
+            pass  # the previous session file stays valid
 
     def page_failed(self, course, number, kind, expected):
         """A page we could not read can never count as verified."""

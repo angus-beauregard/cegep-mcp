@@ -11,4 +11,5 @@ First public-ready version.
 - Local dashboard with validated settings.
 - Platforms: macOS (Keychain), Linux (encrypted file), Docker (amd64/arm64), Raspberry Pi/CasaOS, systemd units.
 - Reliability: retries, screenshots of failures, broken-scraper pause, one automatic re-login, disk guard, 14-day trial tracking in `doctor`.
+- Fewer sign-in notices: the login ticks "trusted device" and keeps long-lived cookies, refreshed cookies are saved, the browser no longer calls itself headless, and refresh times are randomized (`jitter_minutes`).
 - Guides for every platform, generated tool and configuration references, and docs checks in CI.
