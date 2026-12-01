@@ -8,7 +8,7 @@ Running on your own laptop needs nothing here. This page is for a machine that s
 - **The scraper** can only perform read-only requests to your college's Omnivox host. Everything else is denied by default, and a test fails the build if browser-driving code that clicks or submits is added.
 - **Content from Omnivox is untrusted.** Tool results are labelled as data, so text inside a message cannot instruct your assistant.
 - **The one write** (`send_draft`) needs a human approval of the exact text, through a prompt the assistant cannot answer, and has recipient and rate limits.
-- **Network exposure is opt-in.** Servers listen on `127.0.0.1` unless you choose otherwise, and **refuse to listen on a network without a bearer token**. The dashboard checks Host and Origin headers and needs its private token.
+- **Network exposure is opt-in.** Servers listen on `127.0.0.1` by default. HTTP MCP requires a bearer token or GitHub OAuth to bind beyond localhost. The dashboard checks Host and Origin headers and needs its private token.
 
 ## Checklist for a machine on your network
 
@@ -27,6 +27,7 @@ Running on your own laptop needs nothing here. This page is for a machine that s
 Plain HTTP across the internet exposes your token and data. Pick one:
 
 - **A private network (recommended):** [Tailscale](https://tailscale.com/) or WireGuard. Install it on the server and on your devices, then use the server's private address as `<host>`. Nothing is opened to the internet.
+- **Claude web and phone:** [Set up GitHub OAuth and Tailscale Funnel](CONNECTING.md#claudeai-web-and-phone). Funnel exposes port 8765 through public HTTPS. The single-login allowlist applies on every authenticated MCP request. Keep the dashboard private and protect the OAuth app secret and data directory. OAuth state is encrypted under `CEGEP_MCP_HOME/oauth` and depends on the configured `CEGEP_MCP_SECRET_KEY_FILE` or the local `CEGEP_MCP_HOME/secrets/oauth.key`.
 - **TLS reverse proxy:** terminate HTTPS in front of the server and keep the bearer token. Example with [Caddy](https://caddyserver.com/) (not tested by the author):
   ```
   cegep.example.com {

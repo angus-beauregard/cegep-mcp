@@ -1,6 +1,6 @@
 # cegep-mcp as three containers sharing one data folder.
 #   scheduler : refreshes your data every few hours (the part that talks to Omnivox)
-#   mcp       : the MCP server your AI assistant connects to (HTTP, bearer token required)
+#   mcp       : the MCP server your AI assistant connects to (HTTP with bearer token or GitHub OAuth)
 #   dashboard : status page and settings
 # Use deploy/docker/install.sh to create the folders, key and token this file expects.
 name: cegep-mcp
@@ -32,6 +32,7 @@ services:
     command: ["serve", "--http", "--host", "0.0.0.0", "--port", "8765"]
     # 127.0.0.1 = reachable only from this machine. install.sh --lan publishes it on your network.
     ports: ["${CEGEP_BIND:-127.0.0.1}:8765:8765"]
+    # Pass the bearer token and optional GitHub OAuth settings from the installer-generated file.
     env_file: [.env]
     environment:
       <<: *env
@@ -43,6 +44,7 @@ services:
     env_file: [.env]
     environment:
       <<: *env
+      CEGEP_MCP_GITHUB_CLIENT_SECRET: ""  # pragma: allowlist secret
 
 secrets:
   cegep_key:

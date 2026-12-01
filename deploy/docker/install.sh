@@ -33,6 +33,11 @@ if [ ! -f "$DIR/.env" ]; then
   (umask 077; {
     echo "CEGEP_MCP_BEARER_TOKEN=$(openssl rand -hex 24)"
     echo "CEGEP_MCP_DASHBOARD_HOSTS=${LAN:-localhost}"
+    echo "# Set all four GitHub OAuth settings to use a claude.ai connector."
+    echo "# CEGEP_MCP_GITHUB_CLIENT_ID="
+    echo "# CEGEP_MCP_GITHUB_CLIENT_SECRET="  # pragma: allowlist secret
+    echo "# CEGEP_MCP_PUBLIC_URL="
+    echo "# CEGEP_MCP_GITHUB_ALLOWED_USER="
   } > "$DIR/.env")
 fi
 {

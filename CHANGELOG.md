@@ -9,6 +9,7 @@ First public-ready version.
 - Cross-stream search with provenance, related items and per-consumer change cursors; course-grade tool that handles dropped results.
 - Local drafts and human-approved sending of MIO messages (guarded); assignment files saved locally only.
 - Local dashboard with validated settings.
+- GitHub OAuth for claude.ai web and phone connectors, restricted to one GitHub login, with encrypted OAuth state retained across restarts.
 - Platforms: macOS (Keychain), Linux (encrypted file), Docker (amd64/arm64), Raspberry Pi/CasaOS, systemd units.
 - Reliability: retries, screenshots of failures, broken-scraper pause, one automatic re-login, disk guard, 14-day trial tracking in `doctor`.
 - Fewer sign-in notices: the login ticks "trusted device" and keeps long-lived cookies, refreshed cookies are saved, the browser no longer calls itself headless, and refresh times are randomized (`jitter_minutes`).

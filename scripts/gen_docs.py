@@ -58,7 +58,11 @@ ENV_HELP = {
     "CEGEP_MCP_HOME": "Data folder (default `~/.cegep-mcp`).",
     "CEGEP_MCP_SECRET_BACKEND": "`keychain` (macOS default) or `file` (encrypted file; the default elsewhere).",  # pragma: allowlist secret
     "CEGEP_MCP_SECRET_KEY_FILE": "Path of the encryption key for the `file` backend (default: inside the data folder; point it elsewhere, e.g. a Docker secret).",  # pragma: allowlist secret
-    "CEGEP_MCP_BEARER_TOKEN": "Require this token on the HTTP MCP server. Mandatory when listening beyond localhost.",
+    "CEGEP_MCP_BEARER_TOKEN": "Static token for the HTTP MCP server. HTTP beyond localhost requires either this token or GitHub OAuth. OAuth takes precedence.",
+    "CEGEP_MCP_GITHUB_CLIENT_ID": "GitHub OAuth app client ID. Set all four OAuth variables together.",
+    "CEGEP_MCP_GITHUB_CLIENT_SECRET": "GitHub OAuth app client secret. Set all four OAuth variables together.",  # pragma: allowlist secret
+    "CEGEP_MCP_PUBLIC_URL": "Public HTTPS origin of the HTTP MCP server, e.g. `https://mcp.example.com`. Set all four OAuth variables together.",
+    "CEGEP_MCP_GITHUB_ALLOWED_USER": "Single permitted GitHub login, matched case-insensitively on each authenticated request. Set all four OAuth variables together.",
     "CEGEP_MCP_BIND": "Address `serve --http` and `dashboard` listen on (default `127.0.0.1`).",
     "CEGEP_MCP_DASHBOARD_HOSTS": "Extra host names the dashboard answers to, comma separated (needed when you reach it by IP or name).",
     "CEGEP_MCP_SELECTORS": "Path to a selectors file for another college or language (see docs/ADAPTING.md).",

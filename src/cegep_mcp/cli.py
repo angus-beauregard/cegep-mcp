@@ -256,17 +256,36 @@ def drafts(draft_id: str | None = None, copy: bool = False):
 
 @app.command()
 def serve(http: bool = False, port: int = 8765, host: str | None = None):
-    """Run the MCP server: stdio by default, or HTTP. Anything but localhost needs a bearer token."""
+    """Run MCP over stdio or HTTP. HTTP beyond localhost requires authentication."""
     import os
 
+    from cegep_mcp.mcp.auth import AuthConfigError, SingleUserGitHubProvider
     from cegep_mcp.mcp.server import create_server
 
     host = host or os.environ.get("CEGEP_MCP_BIND", "127.0.0.1")
-    if http and host not in LOOPBACK and not os.environ.get("CEGEP_MCP_BEARER_TOKEN"):
-        raise typer.BadParameter("Binding beyond localhost requires CEGEP_MCP_BEARER_TOKEN.")
-    server = create_server(Config.load())
+    try:
+        server = create_server(Config.load())
+    except AuthConfigError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    if http and host not in LOOPBACK and server.auth is None:
+        raise typer.BadParameter(
+            "Binding beyond localhost requires CEGEP_MCP_BEARER_TOKEN or GitHub OAuth."
+        )
     if http:
-        server.run(transport="http", host=host, port=port)
+        # Callback URLs carry authorization codes in the query string.
+        if isinstance(server.auth, SingleUserGitHubProvider):
+            base_url = server.auth.base_url
+            assert base_url is not None and base_url.host is not None
+            server.run(
+                transport="http",
+                host=host,
+                port=port,
+                allowed_hosts=[base_url.host],
+                allowed_origins=[str(base_url)],
+                uvicorn_config={"access_log": False},
+            )
+        else:
+            server.run(transport="http", host=host, port=port)
     else:
         server.run()
 

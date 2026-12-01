@@ -2,10 +2,11 @@
 
 `cegep-mcp` speaks the Model Context Protocol (MCP), so any MCP-capable assistant can use it. There are two ways to connect, depending on where the assistant runs.
 
-| Assistant runs... | Use | Needs a token? |
+| Assistant runs... | Use | Authentication |
 |---|---|---|
 | On the **same machine** as the data | **stdio**: the assistant starts `cegep-mcp serve` itself | No |
-| On **another machine** (server, Pi, NAS) | **HTTP**: `http://<host>:8765/mcp` | **Yes**, always |
+| On **another machine** (server, Pi, NAS) | **HTTP**: `http://<host>:8765/mcp` | Bearer token |
+| In **Claude's cloud** (web or phone) | **HTTPS**: `<PUBLIC_URL>/mcp` | GitHub OAuth |
 
 Tested by the author: stdio with Claude Desktop (macOS), and HTTP with a bearer token from a Python MCP client. Other clients are expected to work because they use standard MCP, but have not been tried; see [CLIENTS.md](CLIENTS.md).
 
@@ -65,8 +66,6 @@ claude mcp add --transport http cegep-mcp http://<host>:8765/mcp --header "Autho
 
 **Clients that only start local programs** (for example Claude Desktop reaching a remote server) can use a bridge such as [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) as the `command`. That route is untested here.
 
-**Cloud-hosted connectors** (an assistant running on the vendor's servers) cannot reach a machine on your home network. Use a local client, or expose the server safely over TLS first ([Hardening](HARDENING.md)).
-
 **Check from Python** (this is what the author ran against a Raspberry Pi):
 
 ```python
@@ -80,6 +79,30 @@ async def main():
 
 asyncio.run(main())
 ```
+
+## claude.ai web and phone
+
+Claude connects from its cloud, so it needs a public HTTPS URL. GitHub OAuth protects the MCP endpoint and checks the signed-in GitHub login on every authenticated request.
+
+1. Keep port 8765 bound to localhost on the host. Use the machine's full Tailscale DNS name to form the public HTTPS origin, for example `https://mcp.example-tailnet.ts.net`. [Tailscale Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel)
+2. In GitHub, open **Settings → Developer settings → OAuth Apps** and register a new OAuth app. Use the public HTTPS origin as the homepage and `<PUBLIC_URL>/auth/callback` as the authorization callback URL. Generate a client secret. [GitHub OAuth app setup](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
+3. Set the four variables below in `deploy/docker/.env` or in the environment of `cegep-mcp serve --http`. GitHub OAuth takes precedence over any configured static bearer token.
+
+   ```dotenv
+   CEGEP_MCP_GITHUB_CLIENT_ID=<GitHub OAuth app client ID>
+   CEGEP_MCP_GITHUB_CLIENT_SECRET=<GitHub OAuth app client secret>
+   CEGEP_MCP_PUBLIC_URL=https://mcp.example.com
+   CEGEP_MCP_GITHUB_ALLOWED_USER=<your GitHub login>
+   ```
+
+   On Docker, this command recreates the MCP container with the new settings.
+
+   ```bash
+   docker compose --env-file deploy/docker/.compose.env -f deploy/docker/docker-compose.yml up -d --no-deps mcp
+   ```
+
+4. Once the MCP server is running with OAuth, run `tailscale funnel --bg 8765` on the host. Confirm that Funnel prints the same public HTTPS origin you configured.
+5. In claude.ai, open **Customize → Connectors** (or **Settings → Connectors** where available). Choose **Add → Custom → Web** and enter `<PUBLIC_URL>/mcp`. Select **Register automatically** if Claude asks how to register its OAuth client, then sign in with the allowed GitHub account. Use the same Claude account to access the connector on your phone. [Claude connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 
 ## Check it works
 
