@@ -9,5 +9,10 @@
 6. Credentials (2026-11-24): the owner will not rotate the college password or authenticator.
 7. Hosting (2026-11-24): the 14-day trial runs on a Raspberry Pi with CasaOS (Linux, no Keychain: encrypted-file secret store).
 
+8. Document import (2026-12-01): see docs/IMPORT-SPEC.md. Claude proposes, owner confirms; provenance tiers; per-question graded breakdown with topic+technique tags; own ungraded answers stored as `own_unverified`; low-confidence items saved but flagged and excluded from fact; keep original photos; payoffs = study help, exam prep, grade tracking, proactive nudges.
+
 ## Open
-- None.
+- Import: tag vocabulary per course (free-form vs controlled list the owner approves)?
+- Import: how long to keep photos / disk budget on the Pi (about 3 GB free)?
+- Import: may Claude edit or delete previously imported items on request (assumed yes, via the same confirm step)?
+
