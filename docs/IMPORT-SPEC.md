@@ -38,3 +38,21 @@ claude.ai connectors cannot read the photo library or other chats. Capture is pe
 2. Graded-test breakdown + Omnivox match + `weak_topics`.
 3. Retrieval tools for study/exam prep.
 4. Scheduler nudges.
+
+## Revised plan (2026-12-01, after round 2)
+Two capture paths, one store.
+
+**Path A: in-chat save (build first).** Work happens in claude.ai (often a Project). At the end of class work Claude proposes ONE bundled save per session, covering: the session summary (what was worked on, what you got wrong and why, what clicked), every document/photo it read (transcribed and organised), tags (course, topic, technique), and provenance per item. You confirm once in chat; the tool is local-store only so no extra dialog is needed. The server's MCP `instructions` and a short Project instruction tell Claude to propose saving without being asked, and to bundle so you aren't prompted repeatedly.
+
+**Path B: photo inbox (build second).** A small home-screen page on the Pi, private to the tailnet (Tailscale app on the phone, free), for handouts that never go through a chat and for one-time bulk backfill from the photo library. Uploads are stored permanently with an optional one-line note. Claude later processes the inbox (`list_inbox`, then attaches the transcription/tags to the original photo). Also the way to attach original photos to Path A records, since a connector never receives image bytes.
+
+**Facts vs everything else (the "best of both").** Two lanes with nothing lost:
+- *Facts lane:* `teacher_graded` / `teacher_provided`, high confidence. Only this lane is stated as true and used for weakness statistics.
+- *Context lane:* own work, low-confidence reads, Claude inferences, session notes. Fully searchable and used for hints, always labelled with its provenance; never presented as fact.
+Originals are kept, so a low-confidence read can be corrected later instead of lost.
+
+## Milestones (revised)
+1. Path A: schema, `import_session` / `import_document`, provenance + confidence lanes, search/get/list tools, server instructions telling Claude when to propose saving. (--simulate and tests)
+2. Graded-test per-question breakdown, Omnivox grade matching, `weak_topics`.
+3. Path B: inbox page, storage, `list_inbox`, link to records, bulk upload.
+4. Exam-prep and study retrieval; scheduler nudges.
