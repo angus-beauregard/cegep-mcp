@@ -37,3 +37,51 @@ final grade already marked, from the portal), `current_grade_percent` (the porta
 `class_average_percent`, `class_median_percent`, `graded_items`, `ungraded_items`, `drops_lowest`
 and `notes`. When `drops_lowest` is true, item weights are nominal and must not be summed; the
 portal's figure is authoritative.
+
+## Study records (version 1)
+
+`study_items` and `study_sessions` use the existing local SQLite entity and
+version tables. Both kinds are returned by the study readers. A session
+summary can link several saved items through their `session_id`.
+
+- Required input fields are `course`, `title`, `item_type`, `content_text`,
+  `provenance`, `confidence` and `source`. Give a known course ID or code when
+  available. A unique known code resolves to its ID. Unknown or ambiguous
+  course labels are stored as entered. `occurred_on` is an optional YYYY-MM-DD
+  date. `tags` is a list of up to 12 topic or technique strings and defaults to
+  empty. `attachments` is reserved and must be empty.
+- `item_type` is one of `notes`, `reference`, `worksheet_blank`,
+  `worksheet_own`, `graded_test`, `quiz_graded`, `session_summary` or `other`.
+  `provenance` is one of `teacher_graded`, `teacher_provided`, `own_notes`,
+  `own_unverified` or `claude_inferred`. `confidence` is `high` or `low`.
+  A session defaults to `session_summary` and `claude_inferred` and accepts
+  context provenance only.
+- The computed `lane` is `fact` for high-confidence teacher material and
+  `context` in all other cases. An optional input `lane` must match the
+  computed value. The reader treats text in either lane as untrusted data.
+- Only `teacher_graded` records accept `graded_breakdown`, `section_scores`
+  and `total_score`. Each breakdown entry has a `question` string and a
+  marks pair, with optional `topic`, `technique`, `what_went_wrong` and
+  `correction`. Section entries have a `section` string and a marks pair.
+  `total_score` is a marks pair. Each pair has finite numeric `marks_earned`
+  and `marks_possible`, with earned from zero through possible and possible
+  greater than zero and at most 1,000,000. Reported scores can cover different
+  subsets of the original and are validated individually.
+- The server assigns a stable UUID `id`, UTC `created_at`, `version` (starts
+  at 1) and `supersedes` (prior version number or null). Remove sets
+  `record_state: removed` and `removed_at`. List and search show active
+  records. Get by ID and history also read removed records.
+- A save accepts up to 10 items plus one optional session in one transaction.
+  Per record, `content_text` is limited to 64,000 UTF-8 bytes. Course, title
+  and source are limited to 160 bytes, and each tag to 64 bytes. Scores allow
+  up to 100 questions and 30 sections. Question and section labels, topic and
+  technique are limited to 80 bytes. Correction and error descriptions are
+  limited to 240 bytes each.
+- Save returns receipts with each new `id` and `kind`. Search matches a
+  literal phrase in the title or body and returns paged metadata and a
+  snippet. List returns paged metadata ordered by original save time.
+  `get_study_item` and study `get_history` page through `part: metadata`,
+  `part: tags`, `part: content_text` (concatenate `text` in order) and one
+  `entry` per `graded_breakdown` or `section_scores` part. Metadata includes
+  the optional `total_score`. Each part carries its ID, version, provenance,
+  confidence and lane.

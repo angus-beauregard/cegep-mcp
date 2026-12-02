@@ -31,6 +31,7 @@ pre { white-space:pre-wrap; background:var(--bg); border:1px solid var(--line); 
   <section class="card" id="sends" hidden></section>
   <section class="card" id="health"></section>
   <section class="card" id="recon"></section>
+  <section class="card" id="study"></section>
   <section class="card"><h2>Data held</h2><div class="grid" id="counts"></div></section>
   <section class="card"><h2>Settings</h2><form id="settings"></form><div id="msg" class="mute"></div>
     <button type="submit" form="settings">Save settings</button> <button class="secondary" id="refresh" type="button">Refresh now</button></section>
@@ -69,6 +70,12 @@ async function load() {
     ${rc.unverifiable.length ? '<p class="mute">Cannot be checked against a portal total: ' + rc.unverifiable.map((u) => text(u.course + " " + u.kind)).join(", ") + "</p>" : ""}`;
   $("counts").innerHTML = Object.entries(s.counts).filter(([, c]) => c.active || c.removed).map(([k, c]) =>
     `<div class="stat"><b>${c.active}</b><span>${text(k.replace(/_/g, " "))}${c.removed ? `, ${c.removed} removed` : ""}</span></div>`).join("");
+  $("study").innerHTML = "<h2>Study items</h2>" + (s.study.counts.length ?
+    "<table><tr><th>Course</th><th>Lane</th><th>Items</th></tr>" + s.study.counts.map((row) =>
+      `<tr><td>${text(row.course)}</td><td>${text(row.lane)}</td><td>${row.count}</td></tr>`).join("") +
+    "</table><h3>Newest items</h3><ul>" + s.study.newest.map((row) =>
+      `<li>${text(row.title)} · ${text(row.course)} · ${text(row.lane)} · ${text(row.created_at.slice(0, 10))}</li>`).join("") +
+    "</ul>" : "<p>No study items saved yet.</p>");
   if (!formBuilt) {
     $("settings").innerHTML = s.settings.map((x) => {
       const input = x.key === "search_depth" ? `<select name="${x.key}">${["fast","balanced","thorough"].map((o) => `<option ${o === x.value ? "selected" : ""}>${o}</option>`).join("")}</select>`

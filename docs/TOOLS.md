@@ -27,6 +27,7 @@ human approval.
 | `get_overview` | A compact starting point: courses, assignments due in the next 7 days, and the last refresh status. | `cursor`? | read only |
 | `get_page_image` | Render one page locally. | `doc_id`, `page` | read only |
 | `get_schedule` | Weekly class meetings (weekday and start time) read from the course cards. | `from_date`?, `to_date`?, `cursor`? | read only |
+| `get_study_item` | Read a local study item or session summary by ID, including soft-deleted records. | `id`, `cursor`? | read only |
 | `get_whats_new` | The home page's What's new counts: new messages, documents from teachers and the college, surveys, changed assignments. | `cursor`? | read only |
 | `list_courses` | List your current-semester courses: code, name, teacher and meeting times. | `cursor`? | read only |
 | `list_documents` | List documents without their text: title, category, date and page count; filter by course, category or date. | `course`?, `category`?, `since`?, `limit`?, `include_removed`?, `cursor`? | read only |
@@ -35,13 +36,18 @@ human approval.
 | `list_news` | List the latest college news items (titles only). | `cursor`? | read only |
 | `list_outline` | Dated evaluations and topics extracted from course plans and schedules (heuristic: each item keeps its source line). | `course`?, `cursor`? | read only |
 | `list_staged_files` | List assignment work files saved locally (never uploaded). | `evaluation_id`?, `cursor`? | read only |
+| `list_study_items` | List active local study items and session summaries, newest first, without bodies. | `course`?, `lane`?, `cursor`? | read only |
 | `read_document` | Read only requested pages (e.g. | `doc_id`, `section`?, `pages`?, `cursor`? | read only |
 | `read_message` | Read one MIO message body, in chunks. | `id`, `cursor`? | read only |
 | `read_news` | Read one news item in full, in chunks. | `id`, `cursor`? | read only |
 | `refresh_now` | Queue a capped read-only scrape, at most once every ten minutes. | `scope`? | local: starts a read-only refresh |
+| `remove_study_item` | Hide a saved study item from list and search after the student confirms in chat. | `id` | local: soft-deletes a study record |
+| `save_study_items` | Save one bundle of structured study text locally, only after the student agrees in chat. | `items`, `session`? | local: saves a study bundle |
 | `search` | Search every stream (documents and their pages, messages, news, evaluations, events, outline dates, grades). | `query`, `depth`?, `course`?, `kinds`?, `k`?, `cursor`? | read only |
 | `search_documents` | Quick full-text search inside document pages only; prefer `search`, which covers every stream. | `query`, `course`?, `category`?, `k`?, `cursor`? | read only |
+| `search_study_items` | Find active study items and session summaries by literal phrase in title or text. | `query`, `course`?, `lane`?, `tags`?, `cursor`? | read only |
 | `send_draft` | Send a saved draft as an Omnivox message, ONLY after the human approves this exact text. | `draft_id` | **writes to Omnivox**: sends a message, only after a human approves it |
 | `stage_assignment_file` | Save a work file for an assignment in a local folder (new numbered version each time, never overwritten). | `evaluation_id`, `filename`, `text`?, `content_base64`? | local: saves a file in a local folder (never uploaded) |
 | `status` | Safe health information, without names, grades, message text, or session data. | none | read only |
 | `update_draft` | Revise a local draft (e.g. | `id`, `body`?, `subject`? | local: edits a local draft |
+| `update_study_item` | Create a new version of an active study record after the student confirms in chat. | `id`, `changes` | local: creates a study record version |

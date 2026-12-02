@@ -255,6 +255,40 @@ def drafts(draft_id: str | None = None, copy: bool = False):
 
 
 @app.command()
+def study_import(simulate: bool = False):
+    """Exercise a JSON study bundle from stdin with --simulate and a disposable index."""
+    import sys
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from cegep_mcp import study
+    from cegep_mcp.adapters.local.storage import SQLiteIndex
+    from cegep_mcp.core.budget import envelope
+
+    if not simulate:
+        raise typer.BadParameter("Use --simulate to test a bundle in a disposable local index.")
+    try:
+        bundle = json.load(sys.stdin)
+    except ValueError:
+        raise typer.BadParameter("Provide a valid JSON study bundle on stdin.") from None
+    if (
+        not isinstance(bundle, dict)
+        or "items" not in bundle
+        or bundle.keys() - {"items", "session"}
+    ):
+        raise typer.BadParameter("Provide a JSON object with items and an optional session.")
+    with TemporaryDirectory() as folder:
+        index = SQLiteIndex(Path(folder) / "index.sqlite3")
+        try:
+            results = envelope(study.save(index, bundle["items"], bundle.get("session")))
+        except ValueError as error:
+            raise typer.BadParameter(str(error)) from None
+        finally:
+            index.db.close()
+    typer.echo(json.dumps(results, ensure_ascii=False))
+
+
+@app.command()
 def serve(http: bool = False, port: int = 8765, host: str | None = None):
     """Run MCP over stdio or HTTP. HTTP beyond localhost requires authentication."""
     import os

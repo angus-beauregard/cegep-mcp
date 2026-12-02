@@ -1,8 +1,8 @@
 # Document import: spec (draft, 2026-12-01)
 
-Goal: maximum accurate data, zero noise, nothing missed. Claude (in claude.ai web/phone, or Desktop) does the reading, thinking and tagging; cegep-mcp only stores structured results and the original file.
+Goal: capture class work accurately. Claude reads and tags the material in chat, and cegep-mcp stores structured text locally. Original file storage is part of the planned photo inbox.
 
-## Flow
+## Original flow (superseded by the revised plan below)
 1. Owner uploads a photo/PDF in a chat while working.
 2. Claude reads it, classifies it (see types), builds the structured record, and **proposes** saving: one-line summary plus anything uncertain. Nothing is stored until the owner confirms.
 3. Claude calls a new write tool (`import_document`, local-store only, never touches Omnivox). The server stores the record and the original image under the data dir.
@@ -17,11 +17,11 @@ Goal: maximum accurate data, zero noise, nothing missed. Claude (in claude.ai we
 | Graded test/quiz | Per question: marks earned/possible, topic, technique, what went wrong, teacher's correction; section and total score | `teacher_graded` |
 | Anything Claude derived | Summaries, inferred weaknesses | `claude_inferred` |
 
-Only `teacher_graded` and `teacher_provided` may be presented as fact.
+Only high-confidence `teacher_graded` and `teacher_provided` may be presented as fact.
 
 ## Rules
 - Illegible/ambiguous reads are saved with `confidence: low` and excluded from fact and from weakness statistics.
-- Original photo is always kept and linked to the record (disk budget: open question).
+- Path B will keep original photos and link them to records. The disk budget is open.
 - Graded results are matched to the Omnivox grade row (course, title, date, score); mismatches are flagged, never auto-corrected.
 - Weakness view rolls up per-question tags: topic, then technique, weighted by marks lost.
 - Records are versioned and removable; Claude can edit/delete only through the same confirm step.
@@ -33,7 +33,7 @@ Study help in a class chat; exam-prep plan weighted by weakness and Omnivox weig
 ## Out of scope (cannot be done)
 claude.ai connectors cannot read the photo library or other chats. Capture is per chat, via upload; past chats can be backfilled only by pasting/uploading again.
 
-## Suggested milestones
+## Original milestones (superseded)
 1. Schema + `import_document` + blob storage + provenance (tests, `--simulate`).
 2. Graded-test breakdown + Omnivox match + `weak_topics`.
 3. Retrieval tools for study/exam prep.
@@ -52,7 +52,15 @@ Two capture paths, one store.
 Originals are kept, so a low-confidence read can be corrected later instead of lost.
 
 ## Milestones (revised)
-1. Path A: schema, `import_session` / `import_document`, provenance + confidence lanes, search/get/list tools, server instructions telling Claude when to propose saving. (--simulate and tests)
-2. Graded-test per-question breakdown, Omnivox grade matching, `weak_topics`.
-3. Path B: inbox page, storage, `list_inbox`, link to records, bulk upload.
-4. Exam-prep and study retrieval; scheduler nudges.
+- [x] **1. Path A, in-chat save.** `save_study_items` saves one atomic local
+  text bundle. Update, remove, search, get and list tools support provenance
+  lanes and version history. Graded breakdown and section/total scores can
+  be stored and validated. The dashboard shows counts and recent items.
+  See [schemas](SCHEMAS.md) and [Claude Project instructions](CLAUDE-PROJECT-INSTRUCTIONS.md).
+  Exercise a synthetic JSON bundle locally with
+  `cegep-mcp study-import --simulate < bundle.json`.
+- [ ] **2. Grade matching and weakness analysis.** Match stored graded records
+  to Omnivox and add `weak_topics`.
+- [ ] **3. Path B, photo inbox.** Add the inbox page, photo storage,
+  `list_inbox`, record links and bulk upload.
+- [ ] **4. Follow-up study tools.** Add exam prep retrieval and scheduler nudges.

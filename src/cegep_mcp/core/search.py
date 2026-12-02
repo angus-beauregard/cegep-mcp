@@ -67,7 +67,8 @@ def search(
     expression = _match(terms)
     for row in index.db.execute(
         "SELECT kind,id,course,title,body,snippet(entity_fts,4,'','',' … ',24) AS s FROM entity_fts "
-        "WHERE entity_fts MATCH ? ORDER BY rank LIMIT 200",
+        "WHERE entity_fts MATCH ? AND kind NOT IN ('study_items','study_sessions') "
+        "ORDER BY rank LIMIT 200",
         (expression,),
     ):
         add(

@@ -8,6 +8,7 @@ import hmac
 import secrets
 import shutil
 import time
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from cegep_mcp import settings
+from cegep_mcp import settings, study
 from cegep_mcp.adapters.local.storage import KINDS, SQLiteIndex
 from cegep_mcp.config import Config
 
@@ -52,6 +53,14 @@ def snapshot(config: Config) -> dict:
     except Exception:
         has_credentials = False
     scrape = states.get("scrape", {})
+    study_items = study.listings(index)
+    courses = {
+        row["id"]: row.get("code") or row["id"]
+        for row in index.list("courses", include_removed=True)
+    }
+    for row in study_items:
+        row["course"] = courses.get(row["course"], row["course"])
+    study_counts = Counter((row["course"], row["lane"]) for row in study_items)
     return {
         "scrape": {
             k: scrape.get(k) for k in ("state", "last_scrape", "last_attempt", "error", "requests")
@@ -65,6 +74,16 @@ def snapshot(config: Config) -> dict:
             "unverifiable": reconciliation.get("unverifiable", []),
         },
         "counts": counts,
+        "study": {
+            "counts": [
+                {"course": course, "lane": lane, "count": count}
+                for (course, lane), count in sorted(study_counts.items())
+            ],
+            "newest": [
+                {key: row[key] for key in ("course", "lane", "title", "created_at")}
+                for row in study_items[:8]
+            ],
+        },
         "storage": {
             "used_bytes": used,
             "warn": used >= WARN_BYTES,

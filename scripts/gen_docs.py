@@ -27,6 +27,9 @@ LOCAL_WRITE = {
     "delete_draft": "deletes a local draft",
     "stage_assignment_file": "saves a file in a local folder (never uploaded)",
     "ack_changes": "stores a read position",
+    "save_study_items": "saves a study bundle",
+    "update_study_item": "creates a study record version",
+    "remove_study_item": "soft-deletes a study record",
     "refresh_now": "starts a read-only refresh",
 }
 OMNIVOX_WRITE = {"send_draft": "sends a message, only after a human approves it"}

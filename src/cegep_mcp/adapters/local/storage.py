@@ -6,11 +6,13 @@ import builtins
 import hashlib
 import json
 import sqlite3
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
-KINDS = frozenset(
+STUDY_KINDS = frozenset({"study_items", "study_sessions"})
+KINDS = STUDY_KINDS | frozenset(
     (
         "courses",
         "evaluations",
@@ -149,6 +151,10 @@ class SQLiteIndex:
                 KINDS - {"status", "drafts", "portal_counts", "staged_files", "send_approvals"}
             ):
                 for record in self.list(kind, include_removed=True):
+                    if kind in STUDY_KINDS:
+                        self._index_study_record(kind, record)
+                        count += 1
+                        continue
                     course = courses.get(record.get("course_id") or "", {})
                     if kind == "courses":
                         course = record
@@ -188,6 +194,8 @@ class SQLiteIndex:
         return seq
 
     def _event(self, kind: str, identity: str, type_: str, old, new, fields, ts: str) -> None:
+        if kind in STUDY_KINDS:
+            return  # Study text stays in the dedicated tools and history.
         self.db.execute(
             "INSERT INTO change_events(type,entity,entity_id,old,new,detected_at,fields)"
             " VALUES(?,?,?,?,?,?,?)",
@@ -202,7 +210,26 @@ class SQLiteIndex:
             ),
         )
 
+    @contextmanager
+    def study_transaction(self) -> Iterator[None]:
+        # Reserve the writer before reading the current version, even across processes.
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            yield
+
     def upsert(self, kind: str, identity: str, data: dict) -> bool:
+        with self.db:
+            return self._upsert(kind, identity, data)
+
+    def write_study_record(self, kind: str, record: dict) -> None:
+        """Write the entity, version and FTS row inside a study transaction."""
+        if kind not in STUDY_KINDS or not self.db.in_transaction:
+            raise RuntimeError("Study records require a study transaction")
+        if self._upsert(kind, record["id"], record):
+            self._delete_study_fts(kind, record["id"])
+            self._index_study_record(kind, record)
+
+    def _upsert(self, kind: str, identity: str, data: dict) -> bool:
         if kind not in KINDS:
             raise ValueError("Unknown entity kind")
         clean = {k: v for k, v in data.items() if k not in RESERVED}
@@ -214,56 +241,59 @@ class SQLiteIndex:
             (kind, identity),
         ).fetchone()
         tracked = kind != "status"
-        with self.db:
-            if row is None:
-                self.db.execute(
-                    "INSERT INTO entities(kind,id,data,sha256,updated_at,state,version,"
-                    "first_seen,last_seen) VALUES (?,?,?,?,?, 'active',1,?,?)",
-                    (kind, identity, payload, digest, ts, ts, ts),
-                )
-                if tracked:
-                    self.db.execute(
-                        "INSERT INTO entity_versions(kind,id,version,data,sha256,observed_at)"
-                        " VALUES (?,?,1,?,?,?)",
-                        (kind, identity, payload, digest, ts),
-                    )
-                    self._event(kind, identity, "created", None, payload, None, ts)
-                return True
-            changed = row["sha256"] != digest
-            restored = row["state"] == "removed"
-            if not changed and not restored:
-                self.db.execute(
-                    "UPDATE entities SET last_seen=? WHERE kind=? AND id=?", (ts, kind, identity)
-                )
-                return False
-            version = row["version"] + (1 if changed else 0)
+        if row is None:
             self.db.execute(
-                "UPDATE entities SET data=?,sha256=?,updated_at=?,state='active',"
-                "removed_at=NULL,version=?,last_seen=? WHERE kind=? AND id=?",
-                (payload, digest, ts, version, ts, kind, identity),
+                "INSERT INTO entities(kind,id,data,sha256,updated_at,state,version,"
+                "first_seen,last_seen) VALUES (?,?,?,?,?, 'active',1,?,?)",
+                (kind, identity, payload, digest, ts, ts, ts),
             )
             if tracked:
-                if changed:
-                    self.db.execute(
-                        "UPDATE entity_versions SET superseded_at=? WHERE kind=? AND id=?"
-                        " AND superseded_at IS NULL",
-                        (ts, kind, identity),
-                    )
-                    self.db.execute(
-                        "INSERT INTO entity_versions(kind,id,version,data,sha256,observed_at)"
-                        " VALUES (?,?,?,?,?,?)",
-                        (kind, identity, version, payload, digest, ts),
-                    )
-                fields = _diff(json.loads(row["data"]), json.loads(payload)) if changed else None
-                self._event(
-                    kind,
-                    identity,
-                    "restored" if restored else "updated",
-                    row["data"],
-                    payload,
-                    fields,
-                    ts,
+                self.db.execute(
+                    "INSERT INTO entity_versions(kind,id,version,data,sha256,observed_at)"
+                    " VALUES (?,?,1,?,?,?)",
+                    (kind, identity, payload, digest, ts),
                 )
+                self._event(kind, identity, "created", None, payload, None, ts)
+            return True
+        changed = row["sha256"] != digest
+        restored = row["state"] == "removed"
+        if not changed and not restored:
+            self.db.execute(
+                "UPDATE entities SET last_seen=? WHERE kind=? AND id=?", (ts, kind, identity)
+            )
+            return False
+        version = row["version"] + (1 if changed else 0)
+        self.db.execute(
+            "UPDATE entities SET data=?,sha256=?,updated_at=?,state='active',"
+            "removed_at=NULL,version=?,last_seen=? WHERE kind=? AND id=?",
+            (payload, digest, ts, version, ts, kind, identity),
+        )
+        if tracked:
+            if changed:
+                self.db.execute(
+                    "UPDATE entity_versions SET superseded_at=? WHERE kind=? AND id=?"
+                    " AND superseded_at IS NULL",
+                    (ts, kind, identity),
+                )
+                self.db.execute(
+                    "INSERT INTO entity_versions(kind,id,version,data,sha256,observed_at)"
+                    " VALUES (?,?,?,?,?,?)",
+                    (kind, identity, version, payload, digest, ts),
+                )
+            fields = (
+                _diff(json.loads(row["data"]), json.loads(payload))
+                if changed and kind not in STUDY_KINDS
+                else None
+            )
+            self._event(
+                kind,
+                identity,
+                "restored" if restored else "updated",
+                row["data"],
+                payload,
+                fields,
+                ts,
+            )
         return True
 
     def mark_missing(self, kind: str, seen: builtins.set[str], **scope: Any) -> builtins.list[str]:
@@ -341,6 +371,55 @@ class SQLiteIndex:
             if all(data.get(k) == v for k, v in filters.items() if v is not None):
                 result.append(data)
         return result
+
+    def _delete_study_fts(self, kind: str, identity: str) -> None:
+        self.db.execute("DELETE FROM entity_fts WHERE kind=? AND id=?", (kind, identity))
+
+    def _index_study_record(self, kind: str, record: dict) -> None:
+        if record.get("record_state") != "removed":
+            self.db.execute(
+                "INSERT INTO entity_fts VALUES (?,?,?,?,?)",
+                (kind, record["id"], record["course"], record["title"], record["content_text"]),
+            )
+
+    def remove_study_record(self, kind: str, record: dict) -> str:
+        if kind not in STUDY_KINDS or not self.db.in_transaction:
+            raise RuntimeError("Study records require a study transaction")
+        identity = record["id"]
+        removed_at = record.get("removed_at") or now()
+        self.db.execute(
+            "UPDATE entities SET state='removed',removed_at=? WHERE kind=? AND id=?",
+            (removed_at, kind, identity),
+        )
+        self._delete_study_fts(kind, identity)
+        return removed_at
+
+    def study_records(self, expression: str | None = None) -> builtins.list[dict]:
+        """Current active study rows, newest first or in FTS rank order."""
+        kinds = "e.kind IN ('study_items','study_sessions') AND e.state='active'"
+        newest = "e.first_seen DESC,e.id"
+        fields = (
+            "e.kind,e.state,e.removed_at,"
+            "json_remove(e.data,'$.content_text','$.graded_breakdown','$.section_scores') AS data"
+        )
+        if expression is None:
+            rows = self.db.execute(
+                f"SELECT {fields} FROM entities e WHERE {kinds} ORDER BY {newest}"
+            )
+        else:
+            rows = self.db.execute(
+                f"SELECT {fields},"
+                " snippet(entity_fts,4,'','',' … ',20) AS snippet"
+                " FROM entity_fts JOIN entities e USING(kind,id)"
+                f" WHERE entity_fts MATCH ? AND {kinds} ORDER BY rank,{newest}",
+                (expression,),
+            )
+        return [
+            self._load(row)
+            | {"kind": row["kind"]}
+            | ({"snippet": row["snippet"][:160]} if expression is not None else {})
+            for row in rows
+        ]
 
     def delete_draft(self, identity: str) -> None:
         with self.db:

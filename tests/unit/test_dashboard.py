@@ -147,3 +147,33 @@ def test_setup_refuses_politely_off_macos(monkeypatch, tmp_path):
     monkeypatch.setenv("CEGEP_MCP_HOME", str(tmp_path))
     result = CliRunner().invoke(app, ["setup"])
     assert result.exit_code != 0 and "macOS-only" in result.output
+
+
+def test_dashboard_study_metadata_only(tmp_path):
+    from cegep_mcp import study
+
+    index = SQLiteIndex(tmp_path / "index.sqlite3")
+    index.upsert("courses", "calc-course-id", {"code": "MATH-101"})
+    base = {
+        "course": "calc-course-id",
+        "title": "<script>Saved title</script>",
+        "item_type": "notes",
+        "content_text": "Private study body",
+        "provenance": "teacher_provided",
+        "confidence": "high",
+        "source": "chat",
+    }
+    study.save(index, [base, base | {"confidence": "low"}])
+    removed = study.save(index, [base | {"title": "Removed title"}])[0]
+    study.remove(index, removed["id"])
+    http = signed_in(tmp_path)
+    body = http.get("/api/status")
+    records = body.json()["study"]
+    assert records["counts"] == [
+        {"course": "MATH-101", "lane": "context", "count": 1},
+        {"course": "MATH-101", "lane": "fact", "count": 1},
+    ]
+    assert {row["title"] for row in records["newest"]} == {base["title"]}
+    assert base["content_text"] not in body.text
+    assert "Removed title" not in body.text
+    assert "text(row.title)" in http.get("/").text
