@@ -61,8 +61,15 @@ Findings 2026-11-24 (M4, live read-only):
 - Sessions expire after roughly two hours; stored-credentials mode re-logs in once.
 
 - The code page has an unchecked "I use a trusted device" box (seen live 2026-11-26). The login
-  now ticks it and keeps long-lived cookies. Still unmeasured: whether a trusted sign-in still
-  sends a notice email.
+  ticks it (the code request carries `saveDevice: true`) and keeps long-lived cookies; a
+  password-only sign-in with those cookies then reached the home page.
+- Notice emails: with a fresh browser each time, the owner got a "Connect from a new device"
+  notice about every 3 hours (53 between 2026-11-24 and 2026-12-01, last labelled "Linux
+  HeadlessChrome"). None arrived from 2026-12-01 20:49 UTC to 2026-12-03 00:07 UTC while the
+  scheduler kept refreshing.
+- Unexplained: during rapid repeated test sign-ins on one machine, a code was asked for again
+  with the same stored cookies. A rotating trust token (lost by a test that did not save it) is
+  a guess, not verified.
 
 Still to measure: pagination, attachments, semester selector, grades/evaluations
 field layout, news details, calendar, standalone headless behavior, trusted-session

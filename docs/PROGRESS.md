@@ -291,3 +291,9 @@ in the deployed image.
 The login now ticks the portal's trusted-device box, reuses long-lived cookies, saves refreshed
 cookies after a refresh, drops the "Headless" label, and adds a random 0-45 minute delay per run.
 `make verify`: 162 passed, secret scan passed. The Pi still runs the previous image.
+
+## Sign-in notices checked — 2026-12-02
+
+"Connect from a new device" notices arrived about every 3 hours until 2026-12-01 20:49 UTC. None
+arrived in the following 27 hours, after the Pi was redeployed from a branch containing the
+trusted-device change, while refreshes continued. Details in `PORTAL_MAP.md`.
