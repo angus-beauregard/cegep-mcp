@@ -232,6 +232,30 @@ async def test_oauth_registration_pkce_and_login_after_restart(
         assert await restarted.auth.get_client(client_id) is not None
         assert (await initialize(client, "test-bearer")).status_code == 401
         assert (await initialize(client, access_token)).status_code == 200
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2025-06-18",
+        }
+        listed = await client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            headers=headers,
+        )
+        assert listed.status_code == 200
+        assert "status" in {tool["name"] for tool in listed.json()["result"]["tools"]}
+        called = await client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "status", "arguments": {}},
+            },
+            headers=headers,
+        )
+        assert called.status_code == 200
+        assert called.json()["result"].get("isError", False) is False
         for login in ("different-user", None, 42):
             assert (await initialize(client, access_token)).status_code == 401
 

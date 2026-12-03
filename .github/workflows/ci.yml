@@ -2,6 +2,11 @@ name: CI
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "23 13 * * 1"
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -14,10 +19,23 @@ jobs:
       - name: Install
         run: |
           python -m venv .venv
-          .venv/bin/pip install -e '.[dev]'
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e '.[dev]'
           .venv/bin/python -m playwright install --with-deps --only-shell chromium
       - name: Verify (lint, types, docs, tests, secret scan)
         run: make verify
+      - name: Audit installed dependencies
+        run: |
+          python -m pip install pip-audit
+          pip-audit --path "$( .venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))' )"
+      - name: Smoke-test a clean wheel installation
+        run: |
+          python -m pip install build
+          python -m build --wheel
+          python -m venv /tmp/cegep-wheel
+          /tmp/cegep-wheel/bin/pip install dist/*.whl
+          /tmp/cegep-wheel/bin/cegep-mcp --version
+          /tmp/cegep-wheel/bin/cegep-mcp serve --help
 
   docker:
     runs-on: ubuntu-24.04

@@ -27,6 +27,15 @@ sh deploy/docker/install.sh --lan <pi-address> --data-dir /DATA/AppData/cegep-mc
 
 The image is built on a computer with the **same CPU architecture** (an Apple-silicon Mac or another ARM machine) and streamed to the Pi, so the Pi never needs build space. On a different architecture, add `--platform linux/arm64` to the build and use `docker buildx`.
 
+Before each upgrade, check free space on the filesystem that holds Docker's
+data. Run `docker info --format '{{.DockerRootDir}}'` on the Pi to find it,
+then run `df -h` on that directory. Docker needs space to unpack new layers
+while the old image is still present. Budget at least the new image's full
+uncompressed size plus working space, even when the transfer is compressed.
+Keep the current image until the replacement is verified, then remove the
+superseded image by ID if no containers use it. If the disk regularly runs
+short, put Docker's data on a larger drive.
+
 On the computer, in the cloned repository:
 
 ```bash

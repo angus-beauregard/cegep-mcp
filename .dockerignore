@@ -13,3 +13,5 @@ session
 screenshots
 deploy/docker/state
 deploy/docker/.compose.env
+
+record.md

@@ -122,7 +122,7 @@ def pending_sends(index: SQLiteIndex) -> list[dict]:
                 "fingerprint": approval["fingerprint"],
                 "to": draft["to"],
                 "subject": draft["subject"],
-                "body": draft["body"][:5000],
+                "body": draft["body"],
                 "requested_at": approval["requested_at"],
             }
         )
@@ -146,27 +146,35 @@ def create_dashboard(
         if request.headers.get("host") not in hosts:
             return Response("Forbidden host", status_code=403)  # DNS-rebinding defence
         cookie = request.cookies.get("dashboard", "")
-        if not hmac.compare_digest(cookie, token):
+        if not hmac.compare_digest(cookie.encode(), token.encode()):
             return Response("Open the link printed by `cegep-mcp dashboard`.", status_code=401)
         if request.method == "POST":
             origin = request.headers.get("origin", "")
-            if origin.removeprefix("http://") not in hosts:
+            if origin != f"http://{request.headers.get('host')}":
                 return Response("Forbidden origin", status_code=403)
         return None
 
     async def page(request: Request) -> Response:
         supplied = request.query_params.get("token")
         if supplied is not None:
-            if request.headers.get("host") not in hosts or not hmac.compare_digest(supplied, token):
+            if request.headers.get("host") not in hosts or not hmac.compare_digest(
+                supplied.encode(), token.encode()
+            ):
                 return Response("Invalid token", status_code=401)
-            reply = RedirectResponse("/", status_code=303)
+            reply = RedirectResponse(
+                "/",
+                status_code=303,
+                headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+            )
             reply.set_cookie("dashboard", token, httponly=True, samesite="strict", path="/")
             return reply
         denied = guard(request)
         return denied or HTMLResponse(PAGE, headers={"Cache-Control": "no-store"})
 
     async def status(request: Request) -> Response:
-        return guard(request) or JSONResponse(await asyncio.to_thread(snapshot, config))
+        return guard(request) or JSONResponse(
+            await asyncio.to_thread(snapshot, config), headers={"Cache-Control": "no-store"}
+        )
 
     async def save_settings(request: Request) -> Response:
         denied = guard(request)

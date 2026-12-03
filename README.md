@@ -1,6 +1,6 @@
 # cegep-mcp
 
-**Give your AI assistant read access to your own Omnivox student account.**
+**A self-hosted MCP server for your own Omnivox student account.**
 
 `cegep-mcp` is a small server that signs in to *your* Omnivox (Léa, MIO, news) on a schedule, keeps a private searchable copy on *your* computer, and lets an AI assistant such as Claude answer questions from it: "what is due this week?", "what's on test 2?", "summarize the new calculus slides", "what changed since yesterday?".
 
@@ -37,7 +37,9 @@ Working and tested against **John Abbott College's Omnivox in English** with an 
 2. **A machine that is on when you want fresh data.** Your laptop is fine; a Raspberry Pi, NAS or small server is better.
 3. **About 2 GB of disk** for the program and a few hundred MB per semester of documents.
 
-## Choose your install
+## Install
+
+Download the wheel or Docker deployment archive from [GitHub Releases](https://github.com/angus-beauregard/cegep-mcp/releases). The [release installation guide](docs/install/release.md) takes you from download through first sync and connection. The platform guides below cover system services, updates, and troubleshooting.
 
 | You have | Follow |
 |---|---|
@@ -67,7 +69,7 @@ Details, alternatives (`uv`), scheduling and troubleshooting: [docs/install/maco
 
 ## Connect your assistant
 
-Local assistant on the same machine: `cegep-mcp setup` (Claude Desktop on macOS), or add the server by hand. Assistant on another machine: connect to `http://<host>:8765/mcp` with the bearer token. All the options, with copy-paste configuration: [docs/CONNECTING.md](docs/CONNECTING.md). The full list of tools is in [docs/TOOLS.md](docs/TOOLS.md).
+Local assistant on the same machine: `cegep-mcp setup` (Claude Desktop on macOS), or add the server by hand. For access from another machine, use an SSH tunnel, private network, or HTTPS reverse proxy and configure authentication. All the options, with copy-paste configuration: [docs/CONNECTING.md](docs/CONNECTING.md). The full list of tools is in [docs/TOOLS.md](docs/TOOLS.md).
 
 Things to try once connected:
 
@@ -101,7 +103,7 @@ Run `cegep-mcp doctor` first: it names the failing page and what to do. Then see
 
 - Your password and authenticator key are stored encrypted, never in config files, logs or the repository.
 - The scraper runs behind a default-deny network guard (read-only pages only). A test fails the build if any click, form fill or submit is added to the code.
-- Everything from Omnivox is treated as untrusted data and labelled as such, so a hostile message cannot instruct your assistant.
+- Everything from Omnivox is treated as untrusted data and labelled as such, to help the assistant distinguish portal content from user instructions.
 - The server listens on localhost unless you choose otherwise, and refuses to listen on a network without a bearer token.
 
 More: [SECURITY.md](SECURITY.md) and [docs/HARDENING.md](docs/HARDENING.md).

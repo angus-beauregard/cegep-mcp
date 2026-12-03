@@ -79,3 +79,6 @@ verify.log
 deploy/docker/.env
 deploy/docker/.compose.env
 deploy/docker/state/
+
+# Local portal recording notes
+/record.md

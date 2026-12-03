@@ -11,6 +11,11 @@ x-app: &app
     context: ../..
     target: scraper
   restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
   environment: &env
     CEGEP_MCP_HOME: /data
     CEGEP_MCP_SECRET_BACKEND: file  # pragma: allowlist secret

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cegep-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Unofficial local-first read-only student MCP server"
 requires-python = ">=3.12"
 license = "MIT"
@@ -20,7 +20,7 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
 ]
 authors = [{name = "Angus Beauregard"}]
-dependencies = ["fastmcp>=3.4.11,<4", "playwright>=1.49,<2", "keyring>=25,<26", "pyotp>=2.9,<3", "PyYAML>=6,<7", "beautifulsoup4>=4.12,<5", "pypdf>=5,<7", "pypdfium2>=4,<6", "python-docx>=1.1,<2", "python-pptx>=1,<2", "openpyxl>=3.1,<4", "apscheduler>=3.11,<4", "icalendar>=6,<8", "httpx>=0.28,<1", "typer>=0.15,<1", "python-dateutil>=2.9,<3", "Pillow>=11,<13", "cryptography>=43", "fonttools>=4.50", "uvicorn>=0.30", "starlette>=0.40"]
+dependencies = ["fastmcp>=3.4.11,<4", "playwright>=1.49,<2", "keyring>=25,<26", "pyotp>=2.9,<3", "PyYAML>=6,<7", "beautifulsoup4>=4.12,<5", "pypdf>=5,<7", "pypdfium2>=4,<6", "python-docx>=1.1,<2", "python-pptx>=1,<2", "openpyxl>=3.1,<4", "apscheduler>=3.11,<4", "icalendar>=6,<8", "httpx>=0.28,<1", "typer>=0.15,<1", "python-dateutil>=2.9,<3", "Pillow>=13,<14", "cryptography>=43", "fonttools>=4.50", "uvicorn>=0.30", "starlette>=0.40"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2", "ruff>=0.9,<1", "mypy>=1.14,<2", "types-PyYAML", "types-python-dateutil", "fastapi>=0.115,<1", "pip-licenses", "detect-secrets"]
@@ -28,7 +28,7 @@ dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2", "ruff>=0.9,<1", "mypy>=1.14,<
 [project.urls]
 Homepage = "https://github.com/angus-beauregard/cegep-mcp"
 Issues = "https://github.com/angus-beauregard/cegep-mcp/issues"
-Changelog = "https://github.com/angus-beauregard/cegep-mcp/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/angus-beauregard/cegep-mcp/blob/HEAD/CHANGELOG.md"
 
 [project.scripts]
 cegep-mcp = "cegep_mcp.cli:app"

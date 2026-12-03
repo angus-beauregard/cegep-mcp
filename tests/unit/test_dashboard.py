@@ -30,6 +30,7 @@ def test_requires_the_private_token_and_a_local_host(tmp_path):
     assert http.get("/").status_code == 401
     assert http.get("/api/status").status_code == 401
     assert http.get("/?token=wrong", follow_redirects=False).status_code == 401
+    assert http.get("/", params={"token": "é"}, follow_redirects=False).status_code == 401
     rebinding = TestClient(create_dashboard(Config(root=tmp_path)), base_url="http://evil.test")
     assert rebinding.get(f"/?token={token}").status_code == 401
     assert signed_in(tmp_path).get("/").status_code == 200
@@ -37,7 +38,9 @@ def test_requires_the_private_token_and_a_local_host(tmp_path):
 
 def test_status_has_no_private_data(tmp_path):
     http = signed_in(tmp_path)
-    body = http.get("/api/status").json()
+    response = http.get("/api/status")
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
     assert body["reconciliation"]["verified"] is True
     assert {"checklist", "storage", "counts", "settings"} <= set(body)
     assert "password" not in http.get("/api/status").text.lower().replace("credentials", "")

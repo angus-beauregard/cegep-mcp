@@ -12,8 +12,8 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 DATA="$DIR/state"; LAN=""; BUILD=1
 while [ $# -gt 0 ]; do
   case "$1" in
-    --data-dir) DATA="$2"; shift 2 ;;
-    --lan) LAN="$2"; shift 2 ;;
+    --data-dir) [ "$#" -ge 2 ] || { echo "Missing data directory" >&2; exit 2; }; DATA="$2"; shift 2 ;;
+    --lan) [ "$#" -ge 2 ] || { echo "Missing LAN host" >&2; exit 2; }; LAN="$2"; shift 2 ;;
     --no-build) BUILD=0; shift ;;
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -26,36 +26,45 @@ $D info >/dev/null 2>&1 || { echo "Docker is not available. Install Docker first
 $D compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is required (the 'docker compose' command)." >&2; exit 1; }
 command -v openssl >/dev/null || { echo "openssl is required to create the keys." >&2; exit 1; }
 
+case "$LAN" in
+  *[!a-zA-Z0-9.-]*) echo "Use an IPv4 address or DNS name for --lan" >&2; exit 2 ;;
+esac
 mkdir -p "$DATA/data"
+DATA="$(cd "$DATA" && pwd -P)"
+umask 077
 # Encryption key for the stored login (kept apart from the data folder) and the MCP bearer token.
-[ -f "$DATA/secret.key" ] || (umask 077; openssl rand -base64 32 | tr '+/' '-_' > "$DATA/secret.key")
+[ -f "$DATA/secret.key" ] || (key="$(openssl rand -base64 32)"
+  printf '%s\n' "$key" | tr '+/' '-_' > "$DATA/secret.key" )
 if [ ! -f "$DIR/.env" ]; then
-  (umask 077; {
-    echo "CEGEP_MCP_BEARER_TOKEN=$(openssl rand -hex 24)"
+  bearer="$(openssl rand -hex 24)"
+  {
+    echo "CEGEP_MCP_BEARER_TOKEN=$bearer"
     echo "CEGEP_MCP_DASHBOARD_HOSTS=${LAN:-localhost}"
     echo "# Set all four GitHub OAuth settings to use a claude.ai connector."
     echo "# CEGEP_MCP_GITHUB_CLIENT_ID="
     echo "# CEGEP_MCP_GITHUB_CLIENT_SECRET="  # pragma: allowlist secret
     echo "# CEGEP_MCP_PUBLIC_URL="
     echo "# CEGEP_MCP_GITHUB_ALLOWED_USER="
-  } > "$DIR/.env")
+  } > "$DIR/.env"
 fi
 {
-  echo "CEGEP_DATA_DIR=$DATA"
+  escaped_data="$(printf '%s' "$DATA" | sed "s/'/\\\\'/g")"
+  printf "CEGEP_DATA_DIR='%s'\n" "$escaped_data"
   echo "CEGEP_BIND=${LAN:+0.0.0.0}"
   echo "TZ=${TZ:-America/Montreal}"
 } > "$DIR/.compose.env"
 sed -i.bak 's/^CEGEP_BIND=$/CEGEP_BIND=127.0.0.1/' "$DIR/.compose.env" && rm -f "$DIR/.compose.env.bak"
-if [ -n "$LAN" ] && ! grep -q "$LAN" "$DIR/.env"; then
-  sed -i.bak "s/^CEGEP_MCP_DASHBOARD_HOSTS=.*/CEGEP_MCP_DASHBOARD_HOSTS=$LAN/" "$DIR/.env" && rm -f "$DIR/.env.bak"
-fi
+sed -i.bak "s/^CEGEP_MCP_DASHBOARD_HOSTS=.*/CEGEP_MCP_DASHBOARD_HOSTS=${LAN:-localhost}/" "$DIR/.env"
+rm -f "$DIR/.env.bak"
 
-COMPOSE="$D compose --env-file $DIR/.compose.env -f $DIR/docker-compose.yml"
-if [ "$BUILD" = 1 ]; then $COMPOSE build; fi
+compose() {
+  $D compose --env-file "$DIR/.compose.env" -f "$DIR/docker-compose.yml" "$@"
+}
+if [ "$BUILD" = 1 ]; then compose build; fi
 # The containers run as uid 10001: hand them the data folder and the key, and nobody else.
 $D run --rm --user root --entrypoint sh -v "$DATA:/b" cegep-mcp:local -c \
   'chown -R 10001:10001 /b/data /b/secret.key && chmod 700 /b/data && chmod 400 /b/secret.key'
-$COMPOSE up -d --no-build
+compose up -d --no-build
 
 echo
 echo "cegep-mcp is running. Next steps (see docs/install/docker.md):"

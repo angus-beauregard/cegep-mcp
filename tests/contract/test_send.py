@@ -68,13 +68,14 @@ async def test_declining_sends_nothing(setup):
 @pytest.mark.asyncio
 async def test_without_a_prompt_the_dashboard_is_the_only_way_to_approve(setup):
     index, config, calls = setup
+    body = "I will miss class. " + "A" * 5100 + " Final sentence."
     async with Client(create_server(config)) as client:  # this client cannot show a prompt
+        await client.call_tool("update_draft", {"id": "d1", "body": body})
         first = await client.call_tool("send_draft", {"draft_id": "d1"})
         assert first.data["items"][0]["state"] == "approval_required" and calls == []
         waiting = pending_sends(index)
-        assert [w["draft_id"] for w in waiting] == ["d1"] and "I will miss class." in waiting[0][
-            "body"
-        ]
+        assert [w["draft_id"] for w in waiting] == ["d1"]
+        assert waiting[0]["body"] == body
         again = await client.call_tool(
             "send_draft", {"draft_id": "d1"}
         )  # the model cannot self-approve

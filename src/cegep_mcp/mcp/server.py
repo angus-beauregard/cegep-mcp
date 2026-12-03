@@ -683,7 +683,7 @@ def create_server(config: Config) -> FastMCP:
     @mcp.custom_route("/calendar/{token}/{feed}.ics", methods=["GET"])
     async def calendar_feed(request):
         if not secrets.compare_digest(
-            request.path_params["token"], calendar_token_path.read_text()
+            request.path_params["token"].encode(), calendar_token_path.read_bytes()
         ):
             return Response(status_code=404)
         from cegep_mcp.calendar.feed import FEEDS, build_calendar

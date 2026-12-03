@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CEGEP_MCP_HOME=/data
 WORKDIR /app
 COPY pyproject.toml LICENSE README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir .
+RUN python -m pip install --no-cache-dir --upgrade pip && python -m pip install --no-cache-dir .
 RUN useradd --create-home --uid 10001 student && mkdir /data && chown student:student /data
 USER student
 ENTRYPOINT ["cegep-mcp"]
@@ -12,7 +12,7 @@ CMD ["serve"]
 FROM service AS scraper
 USER root
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
-RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 tesseract-ocr && playwright install --with-deps --only-shell chromium && chmod -R a+rX /opt/browsers
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 tesseract-ocr && playwright install --with-deps --only-shell chromium && chmod -R a+rX /opt/browsers && rm -rf /var/lib/apt/lists/*
 USER student
 
 FROM scraper AS test

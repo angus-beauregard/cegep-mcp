@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.3.0
+
+- Provide a Python wheel, a Docker deployment archive, and SHA-256 checksums.
+- Display the complete message before dashboard approval, validate the request origin, and disable caching of sensitive dashboard responses.
+- Fix Docker installer paths containing spaces, preserve existing keys, and reset the dashboard host when returning to loopback.
+- Require Pillow 13 and audit dependencies on a weekly CI schedule.
+
+## 0.2.0
 
 First public-ready version.
 
