@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cegep-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "Unofficial local-first read-only student MCP server"
 requires-python = ">=3.12"
 license = "MIT"

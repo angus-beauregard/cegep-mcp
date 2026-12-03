@@ -43,33 +43,25 @@ Working and tested against **John Abbott College's Omnivox in English** with an 
 
 ## Install
 
-Download the wheel or Docker deployment archive from [GitHub Releases](https://github.com/angus-beauregard/cegep-mcp/releases). The [release installation guide](docs/install/release.md) takes you from download through first sync and connection. The platform guides below cover system services, updates, and troubleshooting.
+Run this from Terminal on macOS or Linux. On Windows, run it inside a WSL2 Linux terminal with Docker Desktop integration enabled.
 
-| You have | Follow |
-|---|---|
-| A Mac you use with Claude Desktop | [docs/install/macos.md](docs/install/macos.md) |
-| A Linux PC or server (Python 3.12+) | [docs/install/linux.md](docs/install/linux.md) |
-| Docker anywhere: Linux, NAS, home server, VPS, Mac | [docs/install/docker.md](docs/install/docker.md) |
-| A Raspberry Pi (including CasaOS) | [docs/install/raspberry-pi.md](docs/install/raspberry-pi.md) |
-| Windows | [docs/install/windows.md](docs/install/windows.md) (WSL2 or Docker) |
-
-Not sure? **Docker** is the most uniform: the same few commands work on every platform above.
-
-### Quick start on a Mac (about 10 minutes)
-
-```bash
-git clone https://github.com/angus-beauregard/cegep-mcp.git
-cd cegep-mcp
-python3 -m venv .venv && .venv/bin/pip install .       # needs Python 3.12 or newer
-.venv/bin/cegep-mcp install-browser                     # one-time, about 100 MB
-.venv/bin/cegep-mcp credentials-set                     # student number, password, authenticator key
-.venv/bin/cegep-mcp login
-.venv/bin/cegep-mcp scrape                              # first refresh: several minutes
-.venv/bin/cegep-mcp doctor                              # should say "state: ok"
-.venv/bin/cegep-mcp setup                               # adds it to Claude Desktop; then restart Claude Desktop
+```sh
+gh repo clone angus-beauregard/cegep-mcp && sh cegep-mcp/install.sh
 ```
 
-Details, alternatives (`uv`), scheduling and troubleshooting: [docs/install/macos.md](docs/install/macos.md).
+While the repository is private, install Git and sign in to GitHub CLI with an account that has access. macOS needs Python 3.12 or newer. Linux, Raspberry Pi (64-bit), and Windows via WSL2 need a running Docker installation with Compose v2 and OpenSSL. The installer sets up the software and prints the commands for entering your Omnivox credentials and starting the first sync.
+
+Already downloaded a release or cloned the repo? Run `sh install.sh` from its directory. Re-run that command to install newer code from the same checkout. On macOS you can pass `--docker` to run the background services in Docker. On Linux you can use `--native --with-deps` on Debian/Ubuntu with Python 3.12+, or `--native` if Chromium's system libraries are already installed.
+
+| You have | Setup and operations guide |
+|---|---|
+| macOS | [macOS](docs/install/macos.md) |
+| Linux | [Native Linux](docs/install/linux.md) |
+| Docker, NAS, home server, or VPS | [Docker](docs/install/docker.md) |
+| Raspberry Pi or CasaOS | [Raspberry Pi](docs/install/raspberry-pi.md) |
+| Windows | [WSL2 and Docker Desktop](docs/install/windows.md) |
+
+For versioned downloads and upgrades, see the [release installation guide](docs/install/release.md).
 
 ## Connect your assistant
 

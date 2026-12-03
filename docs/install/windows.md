@@ -6,7 +6,7 @@ Native Windows is **not supported**: the scheduler relies on POSIX file locking,
 
 1. Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) with the **WSL 2 backend**, and a WSL2 Linux distribution such as Ubuntu (`wsl --install`).
 2. Open the **Ubuntu** terminal (not PowerShell). Install `git` if missing: `sudo apt install -y git openssl`.
-3. Follow [docker.md](docker.md) inside that terminal.
+3. With Git installed and GitHub CLI signed in to an account with access, run `gh repo clone angus-beauregard/cegep-mcp && sh cegep-mcp/install.sh`. For account setup, see the [Docker guide](docker.md#2-store-your-login-and-sign-in).
 
 Windows reaches the containers at `http://localhost:8765/mcp` and `http://localhost:8766`.
 

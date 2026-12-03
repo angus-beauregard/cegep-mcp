@@ -2,14 +2,16 @@
 
 Download the files for the same version from [GitHub Releases](https://github.com/angus-beauregard/cegep-mcp/releases). The first sync needs a supported Omnivox account and the authenticator setup key. See the [prerequisites](../../README.md#before-you-start).
 
+The deployment archive includes the one-command installer. Extract it and run `sh install.sh` to use the native setup on macOS or the Docker setup on Linux and WSL2. Pass `--docker` on macOS for Docker, or `--native` on Linux for a Python environment.
+
 ## Docker on a server, NAS, or Raspberry Pi
 
-Install Docker with Compose v2 and OpenSSL. Download `cegep-mcp-v0.3.0-deploy.tar.gz` and extract it. Use a 64-bit OS on Raspberry Pi.
+Install Docker with Compose v2 and OpenSSL. Download `cegep-mcp-v0.3.1-deploy.tar.gz` and extract it. Use a 64-bit OS on Raspberry Pi.
 
 ```sh
-tar -xzf cegep-mcp-v0.3.0-deploy.tar.gz
-cd cegep-mcp-v0.3.0
-sh deploy/docker/install.sh
+tar -xzf cegep-mcp-v0.3.1-deploy.tar.gz
+cd cegep-mcp-v0.3.1
+sh install.sh --docker
 ./deploy/docker/cegep credentials-set
 ./deploy/docker/cegep login
 ./deploy/docker/cegep scrape
@@ -22,13 +24,13 @@ The installer builds the container on your machine. Docker publishes MCP on loca
 
 ## Python on macOS or Linux
 
-Install Python 3.12 or newer. Download `cegep_mcp-0.3.0-py3-none-any.whl` and run these commands from the download directory. The machine needs internet access to install dependencies and Chromium.
+Install Python 3.12 or newer. Download `cegep_mcp-0.3.1-py3-none-any.whl` and run these commands from the download directory. The machine needs internet access to install dependencies and Chromium.
 
 ```sh
 python3 -m venv ~/.local/share/cegep-mcp/venv
 . ~/.local/share/cegep-mcp/venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install ./cegep_mcp-0.3.0-py3-none-any.whl
+python -m pip install ./cegep_mcp-0.3.1-py3-none-any.whl
 cegep-mcp install-browser
 cegep-mcp credentials-set
 cegep-mcp login

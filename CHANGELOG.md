@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Add one-command installation for macOS, Linux, Raspberry Pi, and Windows via WSL2.
+
 ## 0.3.0
 
 - Provide a Python wheel, a Docker deployment archive, and SHA-256 checksums.
