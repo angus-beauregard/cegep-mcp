@@ -6,6 +6,10 @@
 
 > **Unofficial.** Not affiliated with Omnivox, Skytech, or any college. Everything stays on hardware you control. Read [What it will and won't do](#what-it-will-and-wont-do) before you install.
 
+![CEGEP MCP dashboard showing a successful refresh, a completeness check, study notes, and synced data totals](docs/images/dashboard.webp)
+
+*Dashboard with fictional coursework and activity.*
+
 ## What you get
 
 - **Everything in one place, kept complete.** Courses, documents (files, links, videos), grades, assignments, class calendar, news, "What's new", and all your messages with attachments. After every refresh it compares what it holds with the totals Omnivox itself prints, per course, and tells you about any gap.
